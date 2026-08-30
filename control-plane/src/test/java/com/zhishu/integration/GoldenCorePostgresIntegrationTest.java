@@ -246,6 +246,64 @@ class GoldenCorePostgresIntegrationTest {
     }
 
     @Test
+    void resolvesSelectedAgentModelAndAccessIntoOneReplaySafeExecutionProfile() throws Exception {
+        String request = json.writeValueAsString(Map.of(
+                "executor", "codex",
+                "modelAlias", "gpt-5-codex",
+                "accessMode", "FULL"
+        ));
+
+        String first = mockMvc.perform(post(
+                        "/internal/project-control/v1/projects/{projectId}/execution-profiles/resolve", projectId)
+                        .header("Authorization", "Bearer integration-project-control-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.executor").value("codex"))
+                .andExpect(jsonPath("$.modelAlias").value("gpt-5-codex"))
+                .andExpect(jsonPath("$.accessMode").value("FULL"))
+                .andExpect(jsonPath("$.capabilities").isArray())
+                .andExpect(jsonPath("$.capabilities").value(org.hamcrest.Matchers.hasItems(
+                        "READ_FILE", "WRITE_FILE", "SEARCH_CODE", "SHELL", "GIT", "TEST"
+                )))
+                .andExpect(jsonPath("$.requireApprovalFor").value(org.hamcrest.Matchers.hasItems(
+                        "WRITE_FILE", "SHELL", "GIT", "TEST"
+                )))
+                .andReturn().getResponse().getContentAsString();
+
+        String second = mockMvc.perform(post(
+                        "/internal/project-control/v1/projects/{projectId}/execution-profiles/resolve", projectId)
+                        .header("Authorization", "Bearer integration-project-control-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        String selectedProfileId = json.readTree(first).path("profileId").asText();
+        assertThat(json.readTree(second).path("profileId").asText()).isEqualTo(selectedProfileId);
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM agent_profile WHERE id = ? AND project_id = ?",
+                Integer.class, UUID.fromString(selectedProfileId), projectId
+        )).isEqualTo(1);
+        assertThat(jdbc.queryForMap(
+                "SELECT executor, model_alias, enabled FROM agent_profile WHERE id = ?",
+                UUID.fromString(selectedProfileId)
+        )).containsEntry("executor", "codex")
+                .containsEntry("model_alias", "gpt-5-codex")
+                .containsEntry("enabled", true);
+
+        mockMvc.perform(post(
+                        "/internal/project-control/v1/projects/{projectId}/execution-profiles/resolve", projectId)
+                        .header("Authorization", "Bearer integration-project-control-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "executor", "opencode", "modelAlias", "default", "accessMode", "FULL"
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
     void migratesPersistsProjectsAndKeepsRuntimeReplayIdempotent() throws Exception {
         UUID artifactId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
@@ -278,7 +336,7 @@ class GoldenCorePostgresIntegrationTest {
             assertThat(artifact.metadata()).containsEntry("attemptNumber", 1);
         });
 
-        assertThat(count("SELECT count(*) FROM flyway_schema_history WHERE success")).isEqualTo(27);
+        assertThat(count("SELECT count(*) FROM flyway_schema_history WHERE success")).isEqualTo(28);
         assertThat(count(
                 "SELECT count(*) FROM task_event WHERE projected_at IS NOT NULL AND attempt_id = ?", attemptId
         )).isEqualTo(3);
@@ -572,6 +630,69 @@ class GoldenCorePostgresIntegrationTest {
                 "SELECT trusted_commands -> 0 ->> 1 FROM project_approval_policy WHERE project_id = ?",
                 String.class, projectId
         )).isEqualTo("verify");
+    }
+
+    @Test
+    void updatesProjectApprovalPolicyWithActorAuditIdempotencyAndRevisionProtection() throws Exception {
+        String request = """
+                {"mode":"AUTO_SAFE","allowedDirectories":[".","src"],
+                 "trustedCommands":[["acme","verify"]],"approvalTimeoutSeconds":30,
+                 "baseRevision":1,"clientRequestId":"policy-change-1"}
+                """;
+        mockMvc.perform(put("/internal/project-control/v1/projects/{projectId}/approval-policy", projectId)
+                        .header("Authorization", "Bearer integration-project-control-token")
+                        .header("X-Zhishu-Actor", "user:policy-owner")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("AUTO_SAFE"))
+                .andExpect(jsonPath("$.revision").value(2));
+
+        mockMvc.perform(put("/internal/project-control/v1/projects/{projectId}/approval-policy", projectId)
+                        .header("Authorization", "Bearer integration-project-control-token")
+                        .header("X-Zhishu-Actor", "user:policy-owner")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.revision").value(2));
+
+        assertThat(count("SELECT count(*) FROM project_approval_policy_change WHERE project_id = ?", projectId))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                SELECT actor FROM project_approval_policy_change
+                WHERE project_id = ? AND client_request_id = 'policy-change-1'
+                """, String.class, projectId)).isEqualTo("user:policy-owner");
+        assertThat(jdbc.queryForObject("""
+                SELECT before_snapshot ->> 'mode' FROM project_approval_policy_change
+                WHERE project_id = ? AND client_request_id = 'policy-change-1'
+                """, String.class, projectId)).isEqualTo("MANUAL");
+        assertThat(jdbc.queryForObject("""
+                SELECT after_snapshot ->> 'mode' FROM project_approval_policy_change
+                WHERE project_id = ? AND client_request_id = 'policy-change-1'
+                """, String.class, projectId)).isEqualTo("AUTO_SAFE");
+        assertThat(jdbc.queryForObject("""
+                SELECT approval_policy_snapshot ->> 'mode' FROM task_attempt WHERE id = ?
+                """, String.class, attemptId)).isEqualTo("MANUAL");
+        assertThat(count("""
+                SELECT count(*) FROM project_activity_event
+                WHERE project_id = ? AND change_type = 'APPROVAL_POLICY_UPDATED'
+                """, projectId)).isGreaterThanOrEqualTo(1);
+
+        mockMvc.perform(put("/internal/project-control/v1/projects/{projectId}/approval-policy", projectId)
+                        .header("Authorization", "Bearer integration-project-control-token")
+                        .header("X-Zhishu-Actor", "user:policy-owner")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.replace("AUTO_SAFE", "AUTO_TRUSTED")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("APPROVAL_POLICY_CONFLICT"));
+
+        mockMvc.perform(put("/internal/project-control/v1/projects/{projectId}/approval-policy", projectId)
+                        .header("Authorization", "Bearer integration-project-control-token")
+                        .header("X-Zhishu-Actor", "user:second-page")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.replace("policy-change-1", "policy-change-2")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("APPROVAL_POLICY_CONFLICT"));
     }
 
     @Test

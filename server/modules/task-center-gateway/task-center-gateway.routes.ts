@@ -41,6 +41,44 @@ function requiredText(value: unknown, field: string): string {
   return text;
 }
 
+function plannerPurpose(value: unknown): 'NEW_TASK' | 'REPLAN' {
+  const purpose = typeof value === 'string' ? value.trim().toUpperCase() : 'REPLAN';
+  if (purpose !== 'NEW_TASK' && purpose !== 'REPLAN') {
+    throw new AppError('purpose must be NEW_TASK or REPLAN', {
+      code: 'INVALID_PLAN_PURPOSE', statusCode: 400,
+    });
+  }
+  return purpose;
+}
+
+function workOrderExecutionPreferences(body: Record<string, unknown>) {
+  const executor = typeof body.executor === 'string' ? body.executor.trim().toLowerCase() : '';
+  const modelAlias = typeof body.modelAlias === 'string' ? body.modelAlias.trim() : '';
+  const accessMode = typeof body.accessMode === 'string' ? body.accessMode.trim().toUpperCase() : '';
+  const approvalMode = typeof body.approvalMode === 'string' ? body.approvalMode.trim().toUpperCase() : '';
+  const hasPreference = Boolean(executor || modelAlias || accessMode || approvalMode);
+  if (!hasPreference) return undefined;
+  if (!['claude', 'codex', 'opencode'].includes(executor)
+    || !['READ_ONLY', 'STANDARD', 'FULL'].includes(accessMode)
+    || !['MANUAL', 'AUTO_SAFE', 'AUTO_TRUSTED'].includes(approvalMode)
+    || modelAlias.length > 200) {
+    throw new AppError('Invalid Work Order execution preference.', {
+      code: 'INVALID_EXECUTION_PREFERENCE', statusCode: 400,
+    });
+  }
+  if (executor === 'opencode' && accessMode !== 'READ_ONLY') {
+    throw new AppError('OpenCode formal tasks currently support read-only access only.', {
+      code: 'EXECUTOR_READ_ONLY_REQUIRED', statusCode: 400,
+    });
+  }
+  return {
+    executor: executor as 'claude' | 'codex' | 'opencode',
+    modelAlias: modelAlias || null,
+    accessMode: accessMode as 'READ_ONLY' | 'STANDARD' | 'FULL',
+    approvalMode: approvalMode as 'MANUAL' | 'AUTO_SAFE' | 'AUTO_TRUSTED',
+  };
+}
+
 function optionalQueryValue(request: express.Request, name: string): string | undefined {
   const value = request.query[name];
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
@@ -143,6 +181,39 @@ export function createTaskCenterGatewayRoutes(
       const projectId = requiredProjectId(request);
 
       response.json(await service.getDashboard(projectId));
+    }),
+  );
+
+  router.put(
+    '/projects/:projectId/approval-mode',
+    express.json(),
+    asyncHandler(async (request, response) => {
+      const body = request.body as Record<string, unknown>;
+      const mode = typeof body.mode === 'string' ? body.mode.trim().toUpperCase() : '';
+      if (!['MANUAL', 'AUTO_SAFE', 'AUTO_TRUSTED'].includes(mode)) {
+        throw new AppError('mode must be MANUAL, AUTO_SAFE, or AUTO_TRUSTED', {
+          code: 'INVALID_APPROVAL_MODE', statusCode: 400,
+        });
+      }
+      const baseRevision = Number(body.baseRevision);
+      if (!Number.isSafeInteger(baseRevision) || baseRevision < 1) {
+        throw new AppError('baseRevision must be a positive integer', {
+          code: 'INVALID_APPROVAL_POLICY_REVISION', statusCode: 400,
+        });
+      }
+      const clientRequestId = requiredText(body.clientRequestId, 'clientRequestId');
+      if (clientRequestId.length > 120) {
+        throw new AppError('clientRequestId must be at most 120 characters', {
+          code: 'INVALID_CLIENT_REQUEST_ID', statusCode: 400,
+        });
+      }
+      response.json(await service.updateApprovalMode(
+        requiredProjectId(request),
+        authenticatedActor(request),
+        mode as 'MANUAL' | 'AUTO_SAFE' | 'AUTO_TRUSTED',
+        baseRevision,
+        clientRequestId,
+      ));
     }),
   );
 
@@ -763,6 +834,7 @@ export function createTaskCenterGatewayRoutes(
         requiredProjectId(request), authenticatedActor(request),
         requiredText(body.planId, 'planId'), requiredText(body.nodeKey, 'nodeKey'),
         requiredText(body.clientRequestId, 'clientRequestId'),
+        workOrderExecutionPreferences(body),
       ));
     }),
   );
@@ -800,6 +872,7 @@ export function createTaskCenterGatewayRoutes(
       const body = request.body as Record<string, unknown>;
       response.status(201).json(await service.createPlannerProposal(
         requiredProjectId(request), authenticatedActor(request), requiredText(body.objective, 'objective'),
+        plannerPurpose(body.purpose),
       ));
     }),
   );

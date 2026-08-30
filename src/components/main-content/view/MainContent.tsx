@@ -10,7 +10,7 @@ import type { MainContentProps } from '../types/types';
 import { useTaskMaster } from '../../../contexts/TaskMasterContext';
 import { usePaletteOpsRegister } from '../../../contexts/PaletteOpsContext';
 import { useTasksSettings } from '../../../contexts/TasksSettingsContext';
-import { IS_TASK_CENTER_ENABLED } from '../../../constants/config';
+import { IS_TASK_CENTER_2_ENABLED, IS_TASK_CENTER_ENABLED } from '../../../constants/config';
 import { useUiPreferences } from '../../../hooks/useUiPreferences';
 import { useFileOpenResolver } from '../../../hooks/useFileOpenResolver';
 import { authenticatedFetch } from '../../../utils/api';
@@ -19,6 +19,7 @@ import EditorSidebar from '../../code-editor/view/EditorSidebar';
 import type { Project } from '../../../types/app';
 import { TaskMasterPanel } from '../../task-master';
 import { TaskCenter } from '../../task-center';
+import { TaskCenter2 } from '../../task-center-2';
 import { AgentTaskCenter } from '../../agent-tasks';
 
 import MainContentHeader from './subcomponents/MainContentHeader';
@@ -67,6 +68,7 @@ function MainContent({
 
   const shouldShowTasksTab = Boolean(tasksEnabled && isTaskMasterInstalled);
   const shouldShowTaskCenterTab = IS_TASK_CENTER_ENABLED;
+  const shouldShowTaskCenter2Tab = IS_TASK_CENTER_2_ENABLED;
   const shouldShowBrowserTab = browserUseEnabled;
 
   const {
@@ -110,6 +112,12 @@ function MainContent({
       setActiveTab('chat');
     }
   }, [shouldShowTaskCenterTab, activeTab, setActiveTab]);
+
+  useEffect(() => {
+    if (!shouldShowTaskCenter2Tab && activeTab === 'task-center-2') {
+      setActiveTab('chat');
+    }
+  }, [shouldShowTaskCenter2Tab, activeTab, setActiveTab]);
 
   const loadBrowserUseSettings = useCallback(async () => {
     try {
@@ -161,6 +169,7 @@ function MainContent({
         selectedSession={selectedSession}
         shouldShowTasksTab={shouldShowTasksTab}
         shouldShowTaskCenterTab={shouldShowTaskCenterTab}
+        shouldShowTaskCenter2Tab={shouldShowTaskCenter2Tab}
         shouldShowBrowserTab={shouldShowBrowserTab}
         isMobile={isMobile}
         onMenuClick={onMenuClick}
@@ -226,6 +235,10 @@ function MainContent({
 
           {shouldShowTaskCenterTab && activeTab === 'task-center' && (
             <TaskCenter project={selectedProject} />
+          )}
+
+          {shouldShowTaskCenter2Tab && activeTab === 'task-center-2' && (
+            <TaskCenter2 project={selectedProject} onFileOpen={resolvedFileOpen} />
           )}
 
           {activeTab === 'agent-tasks' && <AgentTaskCenter project={selectedProject} />}

@@ -9,14 +9,22 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.zhishu.event.StoredTaskEvent;
+import com.zhishu.event.TaskEventStreamService;
+
 @RestController
 @RequestMapping("/internal/project-control/v1/projects/{projectId}/tasks")
 public class ProjectControlTaskHistoryController {
 
     private final TaskApplicationService tasks;
+    private final TaskEventStreamService taskEvents;
 
-    public ProjectControlTaskHistoryController(TaskApplicationService tasks) {
+    public ProjectControlTaskHistoryController(
+            TaskApplicationService tasks,
+            TaskEventStreamService taskEvents
+    ) {
         this.tasks = tasks;
+        this.taskEvents = taskEvents;
     }
 
     @GetMapping
@@ -47,6 +55,17 @@ public class ProjectControlTaskHistoryController {
     @GetMapping("/{taskId}/attempts")
     public List<TaskAttemptView> attempts(@PathVariable UUID projectId, @PathVariable UUID taskId) {
         return tasks.attemptsForProject(projectId, taskId);
+    }
+
+    @GetMapping("/{taskId}/events")
+    public List<StoredTaskEvent> events(
+            @PathVariable UUID projectId,
+            @PathVariable UUID taskId,
+            @RequestParam(defaultValue = "0") long after,
+            @RequestParam(defaultValue = "200") int limit
+    ) {
+        tasks.getForProject(projectId, taskId);
+        return taskEvents.history(taskId, after, limit);
     }
 
     public record TaskHistoryPageResponse(

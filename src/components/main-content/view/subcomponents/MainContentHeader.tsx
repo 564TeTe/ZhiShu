@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState, useEffect } from 'react';
+
 import type { MainContentHeaderProps } from '../../types/types';
+
 import MobileMenuButton from './MobileMenuButton';
 import MainContentTabSwitcher from './MainContentTabSwitcher';
 import MainContentTitle from './MainContentTitle';
@@ -11,6 +13,7 @@ export default function MainContentHeader({
   selectedSession,
   shouldShowTasksTab,
   shouldShowTaskCenterTab,
+  shouldShowTaskCenter2Tab,
   shouldShowBrowserTab,
   isMobile,
   onMenuClick,
@@ -62,6 +65,7 @@ export default function MainContentHeader({
               setActiveTab={setActiveTab}
               shouldShowTasksTab={shouldShowTasksTab}
               shouldShowTaskCenterTab={shouldShowTaskCenterTab}
+              shouldShowTaskCenter2Tab={shouldShowTaskCenter2Tab}
               shouldShowBrowserTab={shouldShowBrowserTab}
             />
           </div>

@@ -6,5 +6,12 @@ import java.util.UUID;
 public interface ProjectApprovalPolicyRepository {
     Optional<ProjectApprovalPolicyView> findByProjectId(UUID projectId);
 
-    ProjectApprovalPolicyView save(ProjectApprovalPolicyView policy);
+    Optional<ProjectApprovalPolicyView> findReplay(
+            UUID projectId,
+            String actor,
+            String clientRequestId,
+            String requestHash
+    );
+
+    ProjectApprovalPolicyView apply(ProjectApprovalPolicyUpdateCommand command);
 }

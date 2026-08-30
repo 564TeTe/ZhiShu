@@ -32,6 +32,10 @@ function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: st
     return t('tabs.taskCenter');
   }
 
+  if (activeTab === 'task-center-2') {
+    return t('tabs.taskCenter2');
+  }
+
   if (activeTab === 'agent-tasks') {
     return 'Agent 任务中心';
   }

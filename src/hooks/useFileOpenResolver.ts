@@ -18,6 +18,7 @@ type FlatFile = {
 // `diffInfo` is intentionally `any` so this resolver can wrap editor handlers
 // that expect a concrete diff payload type as well as generic callers.
 type OnFileOpen = (filePath: string, diffInfo?: any) => void;
+type ResolvedFileOpen = (filePath: string, diffInfo?: any) => Promise<void>;
 
 const normalize = (value: string): string => value.replace(/\\/g, '/');
 
@@ -60,7 +61,7 @@ const findBestMatch = (files: FlatFile[], ref: string): string | null => {
 export function useFileOpenResolver(
   selectedProject: Project | null | undefined,
   onFileOpen: OnFileOpen,
-): OnFileOpen {
+): ResolvedFileOpen {
   const projectId = selectedProject?.projectId;
   const cacheRef = useRef<{ projectId?: string; files: Promise<FlatFile[]> | null }>({
     projectId: undefined,
@@ -96,12 +97,11 @@ export function useFileOpenResolver(
   }, [projectId]);
 
   return useCallback(
-    (filePath: string, diffInfo?: any) => {
+    async (filePath: string, diffInfo?: any) => {
       const ref = normalize(filePath).trim();
-      void loadFiles().then((files) => {
-        const match = findBestMatch(files, ref);
-        onFileOpen(match ?? filePath, diffInfo);
-      });
+      const files = await loadFiles();
+      const match = findBestMatch(files, ref);
+      onFileOpen(match ?? filePath, diffInfo);
     },
     [loadFiles, onFileOpen],
   );

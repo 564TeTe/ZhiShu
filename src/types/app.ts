@@ -31,6 +31,7 @@ export type AppTab =
   | 'git'
   | 'tasks'
   | 'task-center'
+  | 'task-center-2'
   | 'agent-tasks'
   | 'browser'
   | `plugin:${string}`;

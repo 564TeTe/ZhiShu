@@ -78,7 +78,12 @@ export function ProjectStatePanel({ projectId, refreshToken = 0 }: ProjectStateP
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {state && <Badge variant="outline">状态版本 {state.stateRevision}</Badge>}
+          {state && (
+            <details className="text-[11px] text-muted-foreground">
+              <summary className="cursor-pointer list-none hover:text-foreground">技术详情</summary>
+              <div className="mt-1">状态版本：{state.stateRevision}</div>
+            </details>
+          )}
           <Button variant="ghost" size="icon" onClick={refresh} aria-label="刷新项目状态">
             <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
           </Button>
@@ -162,11 +167,11 @@ function StateProposalHistory({
   return (
     <section className="border-t pt-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-medium">状态更新提案</div>
-        <Badge variant="outline">{proposals.length} 条提案记录</Badge>
+        <div className="text-sm font-medium">项目资料更新</div>
+        <Badge variant="outline">{proposals.length} 条记录</Badge>
       </div>
       {proposals.length === 0 ? (
-        <p className="text-xs text-muted-foreground">暂无待审阅的状态更新提案。</p>
+        <p className="text-xs text-muted-foreground">暂无等待确认的项目资料更新。</p>
       ) : (
         <div className="space-y-3">
           {proposals.map((proposal) => {
@@ -180,18 +185,15 @@ function StateProposalHistory({
                 <summary className="cursor-pointer list-none">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-                      执行报告 <span className="font-mono text-xs">{proposal.payload.reportId.slice(0, 8)}</span>
+                      从最近执行结果中整理的内容
                     </span>
                     <span className="flex flex-wrap items-center gap-2">
                       <Badge variant={proposal.status === 'PENDING_APPROVAL' ? 'default' : 'outline'}>
                         {proposalStatusLabel(proposal.status)}
                       </Badge>
-                      <Badge variant="secondary">基于版本 {proposal.baseStateRevision}</Badge>
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {proposal.createdBy} · {new Date(proposal.createdAt).toLocaleString()} · {proposal.payload.roleVersion}
-                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{new Date(proposal.createdAt).toLocaleString()}</p>
                 </summary>
                 <div className="mt-3 space-y-3">
                   <div className="flex flex-wrap gap-2 text-[11px]">
@@ -212,7 +214,7 @@ function StateProposalHistory({
                         disabled={isSaving}
                         onClick={() => onConfirm(proposal.proposalId)}
                       >
-                      <CheckCircle2 className="mr-1 h-3.5 w-3.5" />确认新增内容
+                      <CheckCircle2 className="mr-1 h-3.5 w-3.5" />确认项目资料更新
                       </Button>
                       <Input
                         value={rejectionReason}
@@ -238,6 +240,16 @@ function StateProposalHistory({
                       {proposal.appliedRevision !== null ? ` · 已写入状态版本 ${proposal.appliedRevision}` : ''}
                     </p>
                   )}
+                  <details className="border-t pt-3 text-[11px] text-muted-foreground">
+                    <summary className="cursor-pointer list-none hover:text-foreground">技术详情</summary>
+                    <div className="mt-2 space-y-1 break-all font-mono text-[10px]">
+                      <p>提案：{proposal.proposalId}</p>
+                      <p>结果报告：{proposal.payload.reportId}</p>
+                      <p>基于状态版本：{proposal.baseStateRevision}</p>
+                      <p>角色版本：{proposal.payload.roleVersion}</p>
+                      <p>创建者：{proposal.createdBy}</p>
+                    </div>
+                  </details>
                 </div>
               </details>
             );

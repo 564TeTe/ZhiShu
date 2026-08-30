@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Zhishu Project Control Internal API
-  version: 1.19.0
+  version: 1.22.0
   description: >-
     Service-credential protected Node BFF to Control Plane protocol. Execution reads
     reuse existing projections; semantic state writes and parallel scheduling are
@@ -98,6 +98,32 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '../control-v1/openapi.yaml#/components/schemas/TaskAttempt' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '../control-v1/openapi.yaml#/components/responses/NotFound' }
+  /internal/project-control/v1/projects/{projectId}/tasks/{taskId}/events:
+    get:
+      operationId: listProjectTaskRuntimeEvents
+      description: Returns a bounded page of durable Runtime facts used by the existing Task SSE stream.
+      parameters:
+        - { $ref: '#/components/parameters/ProjectId' }
+        - { $ref: '#/components/parameters/TaskId' }
+        - name: after
+          in: query
+          required: false
+          schema: { type: integer, format: int64, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 200 }
+      responses:
+        '200':
+          description: Ordered Runtime event history for the project-owned Task.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 200
+                items: { $ref: '#/components/schemas/TaskRuntimeEvent' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '../control-v1/openapi.yaml#/components/responses/NotFound' }
   /internal/project-control/v1/projects/{projectId}/activity:
@@ -291,11 +317,7 @@ paths:
   /internal/project-control/v1/projects/{projectId}/approval-policy:
     get:
       operationId: getProjectControlApprovalPolicy
-      parameters:
-        - name: projectId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+      parameters: [ { $ref: '#/components/parameters/ProjectId' } ]
       responses:
         '200':
           description: Existing project approval policy projection.
@@ -303,6 +325,32 @@ paths:
             application/json:
               schema: { $ref: '../control-v1/openapi.yaml#/components/schemas/ProjectApprovalPolicy' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '../control-v1/openapi.yaml#/components/responses/NotFound' }
+    put:
+      operationId: updateProjectControlApprovalPolicy
+      description: >-
+        Replaces the project-level policy for future Attempts. The service caller must derive
+        X-Zhishu-Actor from the authenticated user session; browser-supplied actor values are not
+        trusted. baseRevision prevents silent overwrite, while clientRequestId provides replay-safe
+        idempotency. Attempts already running continue to use their frozen policy snapshots.
+      parameters:
+        - { $ref: '#/components/parameters/ProjectId' }
+        - { $ref: '#/components/parameters/Actor' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProjectApprovalPolicyRequest' }
+      responses:
+        '200':
+          description: Updated or idempotently replayed project policy for subsequent Attempts.
+          content:
+            application/json:
+              schema: { $ref: '../control-v1/openapi.yaml#/components/schemas/ProjectApprovalPolicy' }
+        '400': { $ref: '../control-v1/openapi.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '../control-v1/openapi.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../control-v1/openapi.yaml#/components/responses/Conflict' }
   /internal/project-control/v1/projects/{projectId}/workspace-bindings/{workspaceId}/confirm:
     post:
       operationId: confirmWorkspaceBindingProposal
@@ -1085,6 +1133,29 @@ paths:
         '201': { description: Replay-safe audited Brain summary pinned to the post-reducer Context Package. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { $ref: '../control-v1/openapi.yaml#/components/responses/Conflict' }
+  /internal/project-control/v1/projects/{projectId}/execution-profiles/resolve:
+    post:
+      operationId: resolveExecutionProfile
+      description: >-
+        Idempotently resolves Task Center 2's Agent, model, and access preset into
+        one durable Control Plane Agent Profile. OpenCode is restricted to READ_ONLY.
+      parameters:
+        - { $ref: '#/components/parameters/ProjectId' }
+        - { $ref: '#/components/parameters/Actor' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResolveExecutionProfileRequest' }
+      responses:
+        '201':
+          description: Replay-safe Agent Profile selected for the next Work Order claim.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExecutionProfile' }
+        '400': { description: Unsupported executor, access preset, or model alias. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '../control-v1/openapi.yaml#/components/responses/NotFound' }
 components:
   securitySchemes:
     projectControlToken:
@@ -1106,6 +1177,7 @@ components:
       name: X-Zhishu-Actor
       in: header
       required: true
+      description: User actor derived by the authenticated Node BFF. Browser request bodies cannot override it.
       schema: { type: string, minLength: 1 }
     ThreadId:
       name: threadId
@@ -1148,6 +1220,67 @@ components:
       required: true
       schema: { type: string, format: uuid }
   schemas:
+    UpdateProjectApprovalPolicyRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - mode
+        - allowedDirectories
+        - trustedCommands
+        - approvalTimeoutSeconds
+        - baseRevision
+        - clientRequestId
+      properties:
+        mode: { type: string, enum: [MANUAL, AUTO_SAFE, AUTO_TRUSTED] }
+        allowedDirectories:
+          type: array
+          items: { type: string }
+        trustedCommands:
+          type: array
+          items:
+            type: array
+            minItems: 1
+            items: { type: string }
+        approvalTimeoutSeconds: { type: integer, minimum: 5, maximum: 300 }
+        baseRevision: { type: integer, format: int64, minimum: 1 }
+        clientRequestId: { type: string, minLength: 1, maxLength: 120 }
+    ResolveExecutionProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [executor, accessMode]
+      properties:
+        executor: { type: string, enum: [claude, codex, opencode] }
+        modelAlias: { type: [string, 'null'], maxLength: 200 }
+        accessMode: { type: string, enum: [READ_ONLY, STANDARD, FULL] }
+    ExecutionProfile:
+      type: object
+      additionalProperties: false
+      required:
+        - profileId
+        - projectId
+        - profileName
+        - executor
+        - modelAlias
+        - accessMode
+        - capabilities
+        - requireApprovalFor
+        - enabled
+      properties:
+        profileId: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        profileName: { type: string, minLength: 1 }
+        executor: { type: string, enum: [claude, codex, opencode] }
+        modelAlias: { type: [string, 'null'], maxLength: 200 }
+        accessMode: { type: string, enum: [READ_ONLY, STANDARD, FULL] }
+        capabilities:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [READ_FILE, WRITE_FILE, SEARCH_CODE, SHELL, GIT, TEST] }
+        requireApprovalFor:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [WRITE_FILE, SHELL, GIT, TEST] }
+        enabled: { type: boolean }
     CreateParallelScheduleRequest:
       type: object
       additionalProperties: false
@@ -2025,6 +2158,44 @@ components:
         attemptId: { type: [string, 'null'], format: uuid }
         sourceEventId: { type: [string, 'null'] }
         occurredAt: { type: string, format: date-time }
+    TaskRuntimeEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - eventId
+        - taskId
+        - attemptId
+        - runtimeRunId
+        - sequenceNo
+        - eventType
+        - payload
+        - occurredAt
+        - receivedAt
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        eventId: { type: string, minLength: 1 }
+        taskId: { type: string, format: uuid }
+        attemptId: { type: string, format: uuid }
+        runtimeRunId: { type: string, minLength: 1 }
+        sequenceNo: { type: integer, format: int64, minimum: 1 }
+        eventType:
+          type: string
+          enum:
+            - RUN_STARTED
+            - RUNTIME_HEARTBEAT
+            - AGENT_STATUS
+            - COMMAND_COMPLETED
+            - ARTIFACT_PUBLISHED
+            - APPROVAL_REQUIRED
+            - APPROVAL_RESOLVED
+            - ERROR
+            - RUN_COMPLETED
+            - RUN_FAILED
+            - RUN_ABORTED
+        payload: { type: object, additionalProperties: true }
+        occurredAt: { type: string, format: date-time }
+        receivedAt: { type: string, format: date-time }
     ProjectMetrics:
       type: object
       additionalProperties: false

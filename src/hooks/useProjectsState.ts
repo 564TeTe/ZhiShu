@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 
-import { IS_TASK_CENTER_ENABLED, IS_TASK_CENTER_PRIMARY } from '../constants/config';
+import { IS_TASK_CENTER_2_ENABLED, IS_TASK_CENTER_ENABLED, IS_TASK_CENTER_PRIMARY } from '../constants/config';
 import { api } from '../utils/api';
 import { resolveInitialTab } from '../utils/taskCenterDefaultTab';
 import type { ServerEvent } from '../contexts/WebSocketContext';
@@ -358,6 +358,7 @@ const removeSessionFromProject = (project: Project, sessionIdToDelete: string): 
 const readPersistedTab = (): AppTab => resolveInitialTab(localStorage, {
   taskCenterEnabled: IS_TASK_CENTER_ENABLED,
   taskCenterPrimary: IS_TASK_CENTER_PRIMARY,
+  taskCenter2Enabled: IS_TASK_CENTER_2_ENABLED,
 });
 
 export function useProjectsState({
@@ -957,6 +958,7 @@ export function useProjectsState({
       if (
         activeTab === 'tasks' ||
         activeTab === 'task-center' ||
+        activeTab === 'task-center-2' ||
         activeTab === 'agent-tasks' ||
         activeTab === 'browser'
       ) {

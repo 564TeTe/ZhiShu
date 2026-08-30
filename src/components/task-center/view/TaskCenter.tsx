@@ -8,7 +8,7 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { Project } from '../../../types/app';
 import { Button, Card, CardContent, ScrollArea } from '../../../shared/view/ui';
@@ -16,7 +16,7 @@ import { useTaskCenterDashboard } from '../hooks/useTaskCenterDashboard';
 import { useTaskHistory, type TaskHistoryFilters } from '../hooks/useTaskHistory';
 import { useTaskExecutionDetail } from '../hooks/useTaskExecutionDetail';
 import { useProjectActivitySubscription } from '../hooks/useProjectActivitySubscription';
-import { useProjectMetrics } from '../hooks/useProjectMetrics';
+import { fetchPlanProposals } from '../api/taskCenterApi';
 
 import { ExecutionList } from './subcomponents/ExecutionList';
 import { TaskExecutionDetail } from './subcomponents/TaskExecutionDetail';
@@ -34,8 +34,8 @@ type TaskCenterSection = 'cockpit' | 'overview' | 'tasks' | 'plan' | 'knowledge'
 
 const cockpitSections = [
   { id: 'cockpit', label: '总览', icon: LayoutDashboard },
-  { id: 'plan', label: '新建与执行', icon: ListChecks },
-  { id: 'tasks', label: '结果与验收', icon: ListTodo },
+  { id: 'plan', label: '新建任务', icon: ListChecks },
+  { id: 'tasks', label: '执行与验收', icon: ListTodo },
   { id: 'knowledge', label: '项目资料', icon: BookOpen },
   { id: 'advanced', label: '高级功能', icon: GitBranch, sensitive: true },
 ] satisfies Array<{
@@ -131,20 +131,36 @@ function RegisteredTaskCenter({
   const refreshHistory = history.refresh;
   const refreshTaskDetail = taskDetail.refresh;
   const [projectRefreshToken, setProjectRefreshToken] = useState(0);
+  const [hasPendingPlanProposal, setHasPendingPlanProposal] = useState(false);
   const refreshAll = useCallback(() => {
     refresh();
     refreshHistory();
     refreshTaskDetail();
     setProjectRefreshToken((value) => value + 1);
   }, [refresh, refreshHistory, refreshTaskDetail]);
-  const subscription = useProjectActivitySubscription(
+  const selectTask = useCallback((taskId: string) => {
+    setSelectedTaskId(taskId);
+    if (!window.matchMedia('(min-width: 1280px)').matches) {
+      window.requestAnimationFrame(() => {
+        document.getElementById('task-center-selected-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, []);
+  useProjectActivitySubscription(
     project.projectId,
     useCallback(() => {
       refreshAll();
     }, [refreshAll]),
   );
-  const metrics = useProjectMetrics(project.projectId, projectRefreshToken);
-
+  useEffect(() => {
+    let active = true;
+    void fetchPlanProposals(project.projectId)
+      .then((proposals) => {
+        if (active) setHasPendingPlanProposal(proposals.some((proposal) => proposal.status === 'PENDING_APPROVAL'));
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [project.projectId, projectRefreshToken]);
   if (!dashboard) return null;
 
   return (
@@ -158,9 +174,7 @@ function RegisteredTaskCenter({
               <div className="space-y-3">
                 <ProjectCockpit
                   dashboard={dashboard}
-                  metrics={metrics.metrics}
-                  metricsError={metrics.error}
-                  subscription={subscription}
+                  hasPendingPlanProposal={hasPendingPlanProposal}
                   requestError={error}
                   isRefreshing={isRefreshing}
                   isStale={isStale}
@@ -174,59 +188,63 @@ function RegisteredTaskCenter({
               <div className={effectiveSelectedTaskId
                 ? 'grid items-start gap-3 xl:grid-cols-[minmax(320px,0.9fr)_minmax(0,1.35fr)]'
                 : 'block'}>
-                <ExecutionList
-                  tasks={historyTasks}
-                  selectedTaskId={effectiveSelectedTaskId}
-                  onSelectTask={setSelectedTaskId}
-                  archive={historyFilters.archive}
-                  onArchiveChange={(archive) => setHistoryFilters((current) => ({ ...current, archive }))}
-                  status={historyFilters.status}
-                  onStatusChange={(status) => setHistoryFilters((current) => ({ ...current, status }))}
-                  resolutionStatus={historyFilters.resolutionStatus}
-                  onResolutionStatusChange={(resolutionStatus) => setHistoryFilters((current) => ({ ...current, resolutionStatus }))}
-                  search={searchDraft}
-                  onSearchChange={setSearchDraft}
-                  onSearch={() => setHistoryFilters((current) => ({ ...current, search: searchDraft.trim() }))}
-                  isLoading={history.isLoading}
-                  isLoadingMore={history.isLoadingMore}
-                  hasMore={history.page?.hasMore ?? false}
-                  error={history.error}
-                  onRefresh={history.refresh}
-                  onLoadMore={() => void history.loadMore()}
-                />
-                {effectiveSelectedTaskId ? (
-                  <TaskExecutionDetail
-                    detail={taskDetail.detail}
-                    error={taskDetail.error}
-                    isLoading={taskDetail.isLoading}
-                    isRefreshing={taskDetail.isRefreshing}
-                    activeCommand={taskDetail.activeCommand}
-                    onRefresh={taskDetail.refresh}
-                    onCancel={async () => {
-                      await taskDetail.cancel();
-                      refreshAll();
-                    }}
-                    onRetry={async () => {
-                      await taskDetail.retry();
-                      refreshAll();
-                    }}
-                    onFollowUp={async (parentAttemptId, feedback, requestedAcceptance) => {
-                      await taskDetail.followUp(parentAttemptId, feedback, requestedAcceptance);
-                      refreshAll();
-                    }}
-                    onAccept={async (attemptId, decision, reason) => {
-                      await taskDetail.accept(attemptId, decision, reason);
-                      refreshAll();
-                    }}
-                    onApprovalDecision={async (approvalId, decision) => {
-                      await taskDetail.decideApproval(approvalId, decision);
-                      refreshAll();
-                    }}
-                    onArchive={async (reason) => {
-                      await taskDetail.archive(reason);
-                      refreshAll();
-                    }}
+                <div className={effectiveSelectedTaskId ? 'order-2 xl:order-1' : ''}>
+                  <ExecutionList
+                    tasks={historyTasks}
+                    selectedTaskId={effectiveSelectedTaskId}
+                    onSelectTask={selectTask}
+                    archive={historyFilters.archive}
+                    onArchiveChange={(archive) => setHistoryFilters((current) => ({ ...current, archive }))}
+                    status={historyFilters.status}
+                    onStatusChange={(status) => setHistoryFilters((current) => ({ ...current, status }))}
+                    resolutionStatus={historyFilters.resolutionStatus}
+                    onResolutionStatusChange={(resolutionStatus) => setHistoryFilters((current) => ({ ...current, resolutionStatus }))}
+                    search={searchDraft}
+                    onSearchChange={setSearchDraft}
+                    onSearch={() => setHistoryFilters((current) => ({ ...current, search: searchDraft.trim() }))}
+                    isLoading={history.isLoading}
+                    isLoadingMore={history.isLoadingMore}
+                    hasMore={history.page?.hasMore ?? false}
+                    error={history.error}
+                    onRefresh={history.refresh}
+                    onLoadMore={() => void history.loadMore()}
                   />
+                </div>
+                {effectiveSelectedTaskId ? (
+                  <div id="task-center-selected-result" className="order-1 scroll-mt-16 xl:order-2">
+                    <TaskExecutionDetail
+                      detail={taskDetail.detail}
+                      error={taskDetail.error}
+                      isLoading={taskDetail.isLoading}
+                      isRefreshing={taskDetail.isRefreshing}
+                      activeCommand={taskDetail.activeCommand}
+                      onRefresh={taskDetail.refresh}
+                      onCancel={async () => {
+                        await taskDetail.cancel();
+                        refreshAll();
+                      }}
+                      onRetry={async () => {
+                        await taskDetail.retry();
+                        refreshAll();
+                      }}
+                      onFollowUp={async (parentAttemptId, feedback, requestedAcceptance) => {
+                        await taskDetail.followUp(parentAttemptId, feedback, requestedAcceptance);
+                        refreshAll();
+                      }}
+                      onAccept={async (attemptId, decision, reason) => {
+                        await taskDetail.accept(attemptId, decision, reason);
+                        refreshAll();
+                      }}
+                      onApprovalDecision={async (approvalId, decision) => {
+                        await taskDetail.decideApproval(approvalId, decision);
+                        refreshAll();
+                      }}
+                      onArchive={async (reason) => {
+                        await taskDetail.archive(reason);
+                        refreshAll();
+                      }}
+                    />
+                  </div>
                 ) : null}
               </div>
             )}
@@ -237,6 +255,7 @@ function RegisteredTaskCenter({
                 projectId={project.projectId}
                 refreshToken={projectRefreshToken}
                 onExecutionChanged={refreshAll}
+                onOpenResults={() => setActiveSection('tasks')}
               />
             )}
 

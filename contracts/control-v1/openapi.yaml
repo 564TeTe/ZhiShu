@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Zhishu Control Plane API
-  version: 1.0.0
+  version: 1.1.0
   description: Public task orchestration API and authenticated Node Runtime callback contract.
 servers:
   - url: http://127.0.0.1:8080
@@ -514,7 +514,7 @@ components:
           maximum: 300
     ProjectApprovalPolicy:
       type: object
-      required: [projectId, projectRoot, mode, allowedDirectories, trustedCommands, approvalTimeoutSeconds, updatedAt]
+      required: [projectId, projectRoot, mode, allowedDirectories, trustedCommands, approvalTimeoutSeconds, revision, updatedAt]
       properties:
         projectId: { type: string, format: uuid }
         projectRoot: { type: string }
@@ -533,6 +533,7 @@ components:
           type: integer
           minimum: 5
           maximum: 300
+        revision: { type: integer, format: int64, minimum: 1 }
         updatedAt: { type: string, format: date-time }
     CreateTaskRequest:
       type: object

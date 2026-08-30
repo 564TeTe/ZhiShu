@@ -9,6 +9,7 @@ final class ProjectApprovalPolicyRow {
     private String allowedDirectoriesJson;
     private String trustedCommandsJson;
     private int approvalTimeoutSeconds;
+    private long revision;
     private Instant updatedAt;
 
     public String getProjectId() { return projectId; }
@@ -23,6 +24,8 @@ final class ProjectApprovalPolicyRow {
     public void setTrustedCommandsJson(String value) { this.trustedCommandsJson = value; }
     public int getApprovalTimeoutSeconds() { return approvalTimeoutSeconds; }
     public void setApprovalTimeoutSeconds(int value) { this.approvalTimeoutSeconds = value; }
+    public long getRevision() { return revision; }
+    public void setRevision(long revision) { this.revision = revision; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
 }

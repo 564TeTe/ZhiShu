@@ -58,9 +58,10 @@ export function ProjectBrainPanel({ projectId, refreshToken = 0 }: { projectId: 
                   {message.content}
                 </div>
                 {message.role === 'BRAIN' && (
-                  <div className="mt-1 text-[10px] text-muted-foreground">
-                    上下文 {message.contextPackageId} · {message.citations.length} 个引用
-                  </div>
+                  <details className="mt-1 text-[10px] text-muted-foreground">
+                    <summary className="cursor-pointer list-none hover:text-foreground">技术详情</summary>
+                    <div className="mt-1 break-all">上下文：{message.contextPackageId} · 引用：{message.citations.length}</div>
+                  </details>
                 )}
               </div>
             ))}

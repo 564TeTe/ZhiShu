@@ -80,7 +80,7 @@ export function TaskExecutionActions({
         )}
         {canAccept && (
           <Button size="sm" onClick={() => setDialog('acceptance')} disabled={busy}>
-            <CheckCircle2 aria-hidden="true" />业务验收
+            <CheckCircle2 aria-hidden="true" />验收结果
           </Button>
         )}
         {canArchive && (
@@ -177,12 +177,12 @@ export function TaskExecutionActions({
                 )).catch(() => undefined);
               }}
             >
-              <h3 className="text-base font-semibold">记录业务验收</h3>
+              <h3 className="text-base font-semibold">结果验收</h3>
               <div className="mt-4 grid grid-cols-1 gap-1 rounded-md bg-muted p-1 sm:grid-cols-3" role="group" aria-label="验收决定">
                 {([
-                  ['RESOLVED', '已解决'],
-                  ['NEEDS_FOLLOW_UP', '需跟进'],
-                  ['CLOSED', '关闭'],
+                  ['RESOLVED', '接受结果'],
+                  ['NEEDS_FOLLOW_UP', '需继续修改'],
+                  ['CLOSED', '关闭任务'],
                 ] as const).map(([value, label]) => (
                   <button
                     key={value}
@@ -210,7 +210,7 @@ export function TaskExecutionActions({
                 <Button type="button" variant="outline" onClick={closeDialog} disabled={busy}>返回</Button>
                 <Button type="submit" disabled={busy || !acceptanceReason.trim()}>
                   {activeCommand === 'acceptance' && <Loader2 className="animate-spin" aria-hidden="true" />}
-                  提交验收
+                  提交验收结果
                 </Button>
               </div>
             </form>
@@ -225,7 +225,7 @@ export function TaskExecutionActions({
             >
               <h3 className="text-base font-semibold">归档任务历史</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                归档只隐藏活动列表，不删除 Task、Attempt、Artifact 或验收记录；归档后的历史仍可搜索和追溯。
+                归档只会将任务移出活动列表，不删除任务、执行过程、产物或验收记录；归档后仍可搜索和追溯。
               </p>
               <label className="mt-4 block text-sm font-medium" htmlFor="task-archive-reason">归档原因</label>
               <textarea

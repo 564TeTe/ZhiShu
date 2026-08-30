@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.zhishu.event.RuntimeEventRejectedException;
 import com.zhishu.approval.ApprovalConflictException;
+import com.zhishu.approval.ProjectApprovalPolicyConflictException;
 import com.zhishu.project.ProjectRegistrationNotFoundException;
 import com.zhishu.project.ProjectIdentityConflictException;
 import com.zhishu.runtime.RuntimeClientException;
@@ -52,6 +53,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ProjectStateConflictException.class)
     ResponseEntity<Map<String, Object>> projectStateConflict(ProjectStateConflictException error) {
         return error(HttpStatus.CONFLICT, "PROJECT_STATE_CONFLICT", error.getMessage());
+    }
+
+    @ExceptionHandler(ProjectApprovalPolicyConflictException.class)
+    ResponseEntity<Map<String, Object>> projectApprovalPolicyConflict(ProjectApprovalPolicyConflictException error) {
+        return error(HttpStatus.CONFLICT, "APPROVAL_POLICY_CONFLICT", error.getMessage());
     }
 
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentNotValidException.class})

@@ -11,6 +11,7 @@ public record ProjectApprovalPolicyView(
         List<String> allowedDirectories,
         List<List<String>> trustedCommands,
         int approvalTimeoutSeconds,
+        long revision,
         Instant updatedAt
 ) {
     public ApprovalPolicySnapshot resolve(ApprovalMode requestedMode) {

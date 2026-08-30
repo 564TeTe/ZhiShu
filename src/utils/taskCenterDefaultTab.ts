@@ -8,14 +8,16 @@ type TabStorage = Pick<Storage, 'getItem' | 'setItem'>;
 type InitialTabOptions = {
   taskCenterEnabled: boolean;
   taskCenterPrimary: boolean;
+  taskCenter2Enabled?: boolean;
 };
 
 const VALID_TABS = new Set([
-  'chat', 'files', 'shell', 'git', 'tasks', 'task-center', 'agent-tasks', 'browser',
+  'chat', 'files', 'shell', 'git', 'tasks', 'task-center', 'task-center-2', 'agent-tasks', 'browser',
 ]);
 
-function isValidTab(value: string, taskCenterEnabled: boolean): value is AppTab {
+function isValidTab(value: string, taskCenterEnabled: boolean, taskCenter2Enabled = true): value is AppTab {
   if (value === 'task-center' && !taskCenterEnabled) return false;
+  if (value === 'task-center-2' && !taskCenter2Enabled) return false;
   return VALID_TABS.has(value) || value.startsWith('plugin:');
 }
 
@@ -32,7 +34,11 @@ export function resolveInitialTab(
   const fallback: AppTab = primaryRolloutEnabled ? 'task-center' : 'chat';
   try {
     const stored = storage.getItem('activeTab');
-    const storedTab = stored && isValidTab(stored, options.taskCenterEnabled) ? stored : null;
+    const storedTab = stored && isValidTab(
+      stored,
+      options.taskCenterEnabled,
+      options.taskCenter2Enabled,
+    ) ? stored : null;
     const rolloutComplete = storage.getItem(TASK_CENTER_PRIMARY_ROLLOUT_KEY)
       === TASK_CENTER_PRIMARY_ROLLOUT_VERSION;
 

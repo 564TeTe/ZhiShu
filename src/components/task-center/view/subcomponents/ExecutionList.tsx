@@ -1,8 +1,8 @@
-import { Archive, CheckCircle2, CircleAlert, CircleDashed, Clock3, LoaderCircle, RefreshCw, Search } from 'lucide-react';
+import { Archive, CheckCircle2, ChevronDown, CircleAlert, CircleDashed, Clock3, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from '../../../../shared/view/ui';
 import type { TaskCenterTask, TaskCenterTaskArchiveScope } from '../../model/taskCenterModel';
-import { executionStatusLabel, resolutionStatusLabel, runtimeHealthLabel } from '../taskCenterLabels';
+import { executionStatusLabel, resolutionStatusLabel } from '../taskCenterLabels';
 
 type ExecutionListProps = {
   tasks: TaskCenterTask[];
@@ -30,7 +30,7 @@ function statusPresentation(status: string) {
     return { label: '执行中', icon: LoaderCircle, className: 'text-blue-600' };
   }
   if (status === 'WAITING_APPROVAL') {
-    return { label: '待审批', icon: Clock3, className: 'text-amber-600' };
+    return { label: '待风险确认', icon: Clock3, className: 'text-amber-600' };
   }
   if (status === 'SUCCEEDED') {
     return { label: '执行成功', icon: CheckCircle2, className: 'text-emerald-600' };
@@ -69,70 +69,78 @@ export function ExecutionList({
       <CardHeader className="gap-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <CardTitle className="text-base">任务历史</CardTitle>
-            <CardDescription>查看任务、每次执行记录和最终验收结果。</CardDescription>
+            <CardTitle className="text-base">执行与验收</CardTitle>
+            <CardDescription>执行中只显示进度和待处理事项；完成后在这里查看结果并验收。</CardDescription>
           </div>
           <Button variant="ghost" size="icon" onClick={onRefresh} disabled={isLoading} title="刷新任务历史" aria-label="刷新任务历史">
             <RefreshCw className={isLoading ? 'animate-spin' : ''} aria-hidden="true" />
           </Button>
         </div>
-        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); onSearch(); }}>
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder="搜索标题、目标或任务 ID"
-              aria-label="搜索任务历史"
-              className="pl-9"
-              maxLength={200}
-            />
-          </div>
-          <Button type="submit" variant="outline" className="shrink-0">
-            <Search aria-hidden="true" />搜索
-          </Button>
-        </form>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-md border bg-muted/30 p-0.5" role="group" aria-label="任务范围">
-            {([
-              ['ACTIVE', '活动'],
-              ['ARCHIVED', '归档'],
-              ['ALL', '全部'],
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={archive === value}
-                className={`min-h-8 rounded px-2.5 text-xs font-medium transition-colors ${archive === value ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-                onClick={() => onArchiveChange(value)}
+        <details className="group border-t border-border/60 pt-3">
+          <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+            搜索和筛选历史任务
+          </summary>
+          <div className="mt-3 space-y-2">
+            <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); onSearch(); }}>
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  value={search}
+                  onChange={(event) => onSearchChange(event.target.value)}
+                  placeholder="搜索任务标题或目标"
+                  aria-label="搜索任务历史"
+                  className="pl-9"
+                  maxLength={200}
+                />
+              </div>
+              <Button type="submit" variant="outline" className="shrink-0">
+                <Search aria-hidden="true" />搜索
+              </Button>
+            </form>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-md border bg-muted/30 p-0.5" role="group" aria-label="任务范围">
+                {([
+                  ['ACTIVE', '进行中与待处理'],
+                  ['ARCHIVED', '已归档'],
+                  ['ALL', '全部'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={archive === value}
+                    className={`min-h-8 rounded px-2.5 text-xs font-medium transition-colors ${archive === value ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                    onClick={() => onArchiveChange(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <select
+                value={status ?? ''}
+                onChange={(event) => onStatusChange(event.target.value || null)}
+                className="h-9 rounded-md border bg-background px-2.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+                aria-label="按执行状态筛选"
               >
-                {label}
-              </button>
-            ))}
+                <option value="">全部执行状态</option>
+                {['PENDING', 'STARTING', 'RUNNING', 'WAITING_APPROVAL', 'CANCELLING', 'SUCCEEDED', 'FAILED', 'LOST', 'ABORTED'].map((value) => (
+                  <option key={value} value={value}>{executionStatusLabel(value)}</option>
+                ))}
+              </select>
+              <select
+                value={resolutionStatus ?? ''}
+                onChange={(event) => onResolutionStatusChange(event.target.value || null)}
+                className="h-9 rounded-md border bg-background px-2.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+                aria-label="按验收状态筛选"
+              >
+                <option value="">全部验收状态</option>
+                {['OPEN', 'IN_PROGRESS', 'WAITING_ACCEPTANCE', 'NEEDS_FOLLOW_UP', 'RESOLVED', 'CLOSED'].map((value) => (
+                  <option key={value} value={value}>{resolutionStatusLabel(value)}</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <select
-            value={status ?? ''}
-            onChange={(event) => onStatusChange(event.target.value || null)}
-            className="h-9 rounded-md border bg-background px-2.5 text-xs outline-none focus:ring-1 focus:ring-ring"
-            aria-label="按执行状态筛选"
-          >
-            <option value="">全部执行状态</option>
-            {['PENDING', 'STARTING', 'RUNNING', 'WAITING_APPROVAL', 'CANCELLING', 'SUCCEEDED', 'FAILED', 'LOST', 'ABORTED'].map((value) => (
-              <option key={value} value={value}>{executionStatusLabel(value)}</option>
-            ))}
-          </select>
-          <select
-            value={resolutionStatus ?? ''}
-            onChange={(event) => onResolutionStatusChange(event.target.value || null)}
-            className="h-9 rounded-md border bg-background px-2.5 text-xs outline-none focus:ring-1 focus:ring-ring"
-            aria-label="按验收状态筛选"
-          >
-            <option value="">全部验收状态</option>
-            {['OPEN', 'IN_PROGRESS', 'WAITING_ACCEPTANCE', 'NEEDS_FOLLOW_UP', 'RESOLVED', 'CLOSED'].map((value) => (
-              <option key={value} value={value}>{resolutionStatusLabel(value)}</option>
-            ))}
-          </select>
-        </div>
+        </details>
       </CardHeader>
       <CardContent>
         {error && (
@@ -148,7 +156,7 @@ export function ExecutionList({
           <div className="rounded-lg border border-dashed px-4 py-10 text-center">
             <CircleDashed className="mx-auto h-7 w-7 text-muted-foreground" aria-hidden="true" />
             <div className="mt-3 text-sm font-medium">暂无匹配任务</div>
-            <p className="mt-1 text-xs text-muted-foreground">当前范围、状态或搜索条件没有返回任务。</p>
+            <p className="mt-1 text-xs text-muted-foreground">当前没有进行中或等待处理的任务，可以新建任务继续推进。</p>
           </div>
         ) : (
           <div className="divide-y rounded-lg border">
@@ -180,18 +188,15 @@ export function ExecutionList({
                        </Badge>
                      </div>
                   </div>
-                  <div className="mt-3 grid gap-1 text-xs text-muted-foreground sm:grid-cols-3">
-                    <span title="任务状态当前与最新一次执行状态保持一致">任务：{executionStatusLabel(task.status)}</span>
-                    <span>第 {task.attemptNumber ?? '—'} 次执行：{executionStatusLabel(task.attemptStatus)}</span>
-                    <span>验收：{resolutionStatusLabel(task.resolutionStatus)}</span>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>{task.attemptStatus === 'WAITING_APPROVAL'
+                      ? '下一步：确认或拒绝风险操作'
+                      : ['SUCCEEDED', 'FAILED', 'LOST', 'ABORTED'].includes(task.attemptStatus)
+                        ? `验收：${resolutionStatusLabel(task.resolutionStatus)}`
+                        : `当前：${executionStatusLabel(task.attemptStatus || task.status)}`}
+                    </span>
+                    {task.runtimeHealthStatus === 'LOST' && <span className="text-red-600">执行已失联</span>}
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
-                    <span>运行健康：{runtimeHealthLabel(task.runtimeHealthStatus)}</span>
-                    {task.lastHeartbeatAt && (
-                      <span>最后存活：{new Date(task.lastHeartbeatAt).toLocaleString()}</span>
-                    )}
-                  </div>
-                   <div className="mt-2 text-xs text-muted-foreground">创建于 {new Date(task.createdAt).toLocaleString()}</div>
                    {task.archivedAt && (
                      <div className="mt-2 text-xs text-muted-foreground">
                        归档于 {new Date(task.archivedAt).toLocaleString()} · {task.archivedBy ?? '未知操作者'}

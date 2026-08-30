@@ -101,9 +101,14 @@ test('dashboard route delegates the local project id to the read service', async
   await withServer(service, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/task-center/projects/local-project-1/dashboard`);
     assert.equal(response.status, 200);
-    const body = await response.json() as { availability: string; project: { projectId: string } };
+    const body = await response.json() as {
+      availability: string;
+      project: { projectId: string };
+      capabilities: { independentTaskPlans: boolean };
+    };
     assert.equal(body.availability, 'ready');
     assert.equal(body.project.projectId, 'local-project-1');
+    assert.equal(body.capabilities.independentTaskPlans, true);
   });
 });
 
@@ -118,6 +123,105 @@ test('dashboard route returns 404 for an unknown local project', async () => {
     assert.equal(response.status, 404);
     assert.equal((await response.json() as { code: string }).code, 'PROJECT_NOT_FOUND');
   });
+});
+
+test('approval mode route persists the authenticated project policy through the service boundary', async () => {
+  const calls: Array<{ method: string; actor: string | null; body: Record<string, unknown> | null }> = [];
+  const service = createTaskCenterGatewayService({
+    ...secureWorkspaceDependencies,
+    getControlPlaneBaseUrl: () => 'http://control.test',
+    getProjectById: () => ({
+      projectId: 'local-project-1', displayName: 'Demo', projectRef: 'D:\\workspace\\demo',
+    }),
+    getRuntimeDeliveryHealth: () => healthyRuntime,
+    fetch: (async (
+      input: Parameters<typeof globalThis.fetch>[0],
+      init?: Parameters<typeof globalThis.fetch>[1],
+    ) => {
+      const url = String(input);
+      if (url.includes('/workspaces/resolve?')) {
+        return new Response(JSON.stringify({
+          schemaVersion: '1.0', resolution: 'MATCHED_BY_LOCAL_PROJECT_ID',
+          project: { projectId: 'control-project-1', identityVersion: 1 },
+          binding: { workspaceId: 'workspace-1' }, candidates: [], ambiguityReasons: [], proposal: null,
+          executionRegistration: {
+            projectId: 'control-project-1', profileId: 'profile-1',
+            projectRef: 'D:\\workspace\\demo', profileName: 'Default',
+          },
+        }), { status: 200 });
+      }
+      const method = init?.method ?? 'GET';
+      calls.push({
+        method,
+        actor: new Headers(init?.headers).get('X-Zhishu-Actor'),
+        body: init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null,
+      });
+      const mode = method === 'PUT' ? 'AUTO_TRUSTED' : 'MANUAL';
+      return new Response(JSON.stringify({
+        projectId: 'control-project-1', projectRoot: 'D:\\workspace\\demo', mode,
+        allowedDirectories: ['.'], trustedCommands: [], approvalTimeoutSeconds: 45,
+        revision: method === 'PUT' ? 2 : 1,
+        updatedAt: '2026-08-24T00:00:00Z',
+      }), { status: 200 });
+    }) as typeof globalThis.fetch,
+  });
+
+  await withServer(service, async (baseUrl) => {
+    const response = await fetch(
+      `${baseUrl}/api/task-center/projects/local-project-1/approval-mode`,
+      {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'AUTO_TRUSTED', baseRevision: 1, clientRequestId: 'approval-mode-1',
+        }),
+      },
+    );
+    assert.equal(response.status, 200);
+    assert.equal((await response.json() as { mode: string }).mode, 'AUTO_TRUSTED');
+  }, 'approval-user');
+
+  assert.equal(calls[0]?.method, 'GET');
+  assert.equal(calls[1]?.method, 'PUT');
+  assert.equal(calls[1]?.actor, 'user:approval-user');
+  assert.deepEqual(calls[1]?.body, {
+    mode: 'AUTO_TRUSTED', allowedDirectories: ['.'], trustedCommands: [], approvalTimeoutSeconds: 45,
+    baseRevision: 1, clientRequestId: 'approval-mode-1',
+  });
+});
+
+test('approval mode route requires authentication and validates the requested mode', async () => {
+  const service = createTaskCenterGatewayService({
+    getProjectById: () => null,
+    getRuntimeDeliveryHealth: () => healthyRuntime,
+  });
+
+  await withServer(service, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/task-center/projects/local-project-1/approval-mode`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'AUTO_TRUSTED', baseRevision: 1, clientRequestId: 'approval-mode-unauthorized',
+      }),
+    });
+    assert.equal(response.status, 401);
+  });
+
+  await withServer(service, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/task-center/projects/local-project-1/approval-mode`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'EVERYTHING' }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json() as { code: string }).code, 'INVALID_APPROVAL_MODE');
+  }, 'approval-user');
+
+  await withServer(service, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/task-center/projects/local-project-1/approval-mode`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'AUTO_SAFE', baseRevision: 0, clientRequestId: 'approval-user' }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json() as { code: string }).code, 'INVALID_APPROVAL_POLICY_REVISION');
+  }, 'approval-user');
 });
 
 test('task detail route returns the selected task through the project-scoped boundary', async () => {
@@ -477,6 +581,47 @@ test('Work Order claim and Verification routes require an authenticated actor', 
     assert.equal(verification.status, 401);
     assert.equal((await verification.json() as { code: string }).code, 'AUTH_USER_REQUIRED');
   });
+});
+
+test('Planner proposal route rejects an ambiguous task purpose', async () => {
+  const service = createTaskCenterGatewayService({
+    getProjectById: () => null,
+    getRuntimeDeliveryHealth: () => healthyRuntime,
+  });
+
+  await withServer(service, async (baseUrl) => {
+    const response = await fetch(
+      `${baseUrl}/api/task-center/projects/local-project-1/plans/proposals`,
+      {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ objective: '写一首诗', purpose: 'MAYBE' }),
+      },
+    );
+    assert.equal(response.status, 400);
+    assert.equal((await response.json() as { code: string }).code, 'INVALID_PLAN_PURPOSE');
+  }, 'planner-user');
+});
+
+test('Work Order claim route validates intuitive Agent execution preferences', async () => {
+  const service = createTaskCenterGatewayService({
+    getProjectById: () => null,
+    getRuntimeDeliveryHealth: () => healthyRuntime,
+  });
+
+  await withServer(service, async (baseUrl) => {
+    const response = await fetch(
+      `${baseUrl}/api/task-center/projects/local-project-1/work-orders/claims`,
+      {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planId: 'plan-1', nodeKey: 'node-1', clientRequestId: 'claim-1',
+          executor: 'opencode', modelAlias: 'default', accessMode: 'FULL', approvalMode: 'MANUAL',
+        }),
+      },
+    );
+    assert.equal(response.status, 400);
+    assert.equal((await response.json() as { code: string }).code, 'EXECUTOR_READ_ONLY_REQUIRED');
+  }, 'execution-user');
 });
 
 test('Parallel Schedule command routes require an authenticated actor', async () => {

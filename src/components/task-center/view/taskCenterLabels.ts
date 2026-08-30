@@ -2,7 +2,7 @@ const executionStatusLabels: Record<string, string> = {
   PENDING: '待启动',
   STARTING: '启动中',
   RUNNING: '执行中',
-  WAITING_APPROVAL: '待审批',
+  WAITING_APPROVAL: '等待风险确认',
   CANCELLING: '正在取消',
   SUCCEEDED: '执行成功',
   FAILED: '执行失败',
@@ -28,7 +28,7 @@ const runtimeHealthLabels: Record<string, string> = {
 };
 
 const approvalModeLabels: Record<string, string> = {
-  MANUAL: '人工审批',
+  MANUAL: '风险操作需确认',
   AUTO_APPROVE: '自动批准',
   READ_ONLY: '只读',
 };
@@ -41,7 +41,7 @@ const planNodeStateLabels: Record<string, string> = {
   DISPATCHING: '下发中',
   DISPATCHED: '已下发',
   RUNNING: '执行中',
-  WAITING_APPROVAL: '待审批',
+  WAITING_APPROVAL: '等待风险确认',
   AWAITING_VERIFICATION: '待验证',
   VERIFIED: '已验证',
   SUCCEEDED: '已成功',
@@ -53,7 +53,7 @@ const planNodeStateLabels: Record<string, string> = {
 };
 
 const proposalStatusLabels: Record<string, string> = {
-  PENDING_APPROVAL: '待审批',
+  PENDING_APPROVAL: '等待确认',
   APPROVED: '已批准',
   PARTIALLY_APPROVED: '部分批准',
   REJECTED: '已拒绝',
@@ -75,6 +75,14 @@ const capabilityLabels: Record<string, string> = {
   SHELL: '运行命令',
   GIT: '版本管理',
   TEST: '运行测试',
+};
+
+const artifactTypeLabels: Record<string, string> = {
+  SUMMARY: '执行摘要',
+  FILE_CHANGE: '文件改动',
+  GIT_DIFF: '代码差异',
+  TEST_REPORT: '测试报告',
+  ERROR_REPORT: '错误报告',
 };
 
 const schedulerBlockerLabels: Record<string, string> = {
@@ -119,6 +127,10 @@ export function proposalChangeLabel(changeType: string): string {
 
 export function capabilityLabel(capability: string): string {
   return capabilityLabels[capability] ?? capability;
+}
+
+export function artifactTypeLabel(artifactType: string): string {
+  return artifactTypeLabels[artifactType] ?? artifactType;
 }
 
 export function schedulerBlockerLabel(blocker: string): string {

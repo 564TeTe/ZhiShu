@@ -192,6 +192,19 @@ type ControlArtifact = {
   createdAt: string;
 };
 
+type ControlTaskEvent = {
+  id: number;
+  eventId: string;
+  taskId: string;
+  attemptId: string;
+  runtimeRunId: string;
+  sequenceNo: number;
+  eventType: string;
+  payload: Record<string, unknown>;
+  occurredAt: string;
+  receivedAt: string;
+};
+
 type ControlTaskAttempt = {
   attemptId: string;
   attemptNumber: number;
@@ -249,6 +262,7 @@ type ControlApprovalPolicy = {
   allowedDirectories: string[];
   trustedCommands: string[][];
   approvalTimeoutSeconds: number;
+  revision: number;
   updatedAt: string;
 };
 
@@ -325,7 +339,8 @@ type DashboardWarning = {
   message: string;
 };
 
-const CONTROL_REQUEST_TIMEOUT_MS = 5_000;
+const CONTROL_READ_TIMEOUT_MS = 15_000;
+const CONTROL_COMMAND_TIMEOUT_MS = 30_000;
 const TASK_LIMIT = 50;
 const DETAIL_TASK_LIMIT = 12;
 const STALE_AFTER_MS = 30_000;
@@ -353,6 +368,11 @@ class ControlPlaneRequestError extends Error {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function isTimeoutError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.name === 'TimeoutError' || /timed?\s*out|timeout/i.test(error.message);
 }
 
 function excerpt(value: string | null | undefined, maximumLength = 240): string | null {
@@ -439,7 +459,7 @@ export function createTaskCenterGatewayService(
           Accept: 'application/json',
           ...(configuredCredential ? { Authorization: `Bearer ${configuredCredential}` } : {}),
         },
-        signal: AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(CONTROL_READ_TIMEOUT_MS),
       });
     } catch (error) {
       throw new ControlPlaneRequestError(`Control Plane request failed: ${errorMessage(error)}`, null);
@@ -479,7 +499,7 @@ export function createTaskCenterGatewayService(
           projectRef: project.projectRef,
           displayName: project.displayName,
         }),
-        signal: AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(CONTROL_COMMAND_TIMEOUT_MS),
       });
     } catch (error) {
       throw new ControlPlaneRequestError(`Control Plane registration failed: ${errorMessage(error)}`, null);
@@ -539,6 +559,7 @@ export function createTaskCenterGatewayService(
     path: string,
     actor: string,
     body: unknown,
+    method: 'POST' | 'PUT' = 'POST',
   ): Promise<T> {
     const baseUrl = dependencies.getControlPlaneBaseUrl();
     const serviceCredential = dependencies.getProjectControlToken();
@@ -551,7 +572,7 @@ export function createTaskCenterGatewayService(
     let response: Response;
     try {
       response = await dependencies.fetch(`${baseUrl.replace(/\/+$/, '')}${path}`, {
-        method: 'POST',
+        method,
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
@@ -559,9 +580,15 @@ export function createTaskCenterGatewayService(
           'X-Zhishu-Actor': actor,
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(CONTROL_REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(CONTROL_COMMAND_TIMEOUT_MS),
       });
     } catch (error) {
+      if (isTimeoutError(error)) {
+        throw new AppError('Project Control command timed out after 30 seconds.', {
+          code: 'PROJECT_CONTROL_TIMEOUT',
+          statusCode: 504,
+        });
+      }
       throw new AppError(`Project Control command failed: ${errorMessage(error)}`, {
         code: 'PROJECT_CONTROL_UNAVAILABLE',
         statusCode: 503,
@@ -583,6 +610,30 @@ export function createTaskCenterGatewayService(
       });
     }
     return responseBody as T;
+  }
+
+  async function ensureProjectApprovalMode(
+    controlProjectId: string,
+    actor: string,
+    mode: 'MANUAL' | 'AUTO_SAFE' | 'AUTO_TRUSTED',
+    clientRequestId: string,
+  ): Promise<ControlApprovalPolicy> {
+    const path = `/internal/project-control/v1/projects/${encodeURIComponent(controlProjectId)}/approval-policy`;
+    const current = await requestControlJson<ControlApprovalPolicy>(path);
+    if (current.mode === mode) return current;
+    return requestProjectControlCommand<ControlApprovalPolicy>(
+      path,
+      actor,
+      {
+        mode,
+        allowedDirectories: current.allowedDirectories,
+        trustedCommands: current.trustedCommands,
+        approvalTimeoutSeconds: current.approvalTimeoutSeconds,
+        baseRevision: current.revision,
+        clientRequestId,
+      },
+      'PUT',
+    );
   }
 
   function runtimeDependency() {
@@ -1142,9 +1193,32 @@ export function createTaskCenterGatewayService(
       planId: string,
       nodeKey: string,
       clientRequestId: string,
+      preferences?: {
+        executor: 'claude' | 'codex' | 'opencode';
+        modelAlias: string | null;
+        accessMode: 'READ_ONLY' | 'STANDARD' | 'FULL';
+        approvalMode: 'MANUAL' | 'AUTO_SAFE' | 'AUTO_TRUSTED';
+      },
     ) {
       const project = requireLocalProject(localProjectId);
       const registration = await requireControlRegistration(project);
+      if (preferences) {
+        await ensureProjectApprovalMode(
+          registration.projectId, actor, preferences.approvalMode, clientRequestId.trim(),
+        );
+      }
+      const profile = preferences
+        ? await requestProjectControlCommand<{ profileId: string }>(
+          `/internal/project-control/v1/projects/${encodeURIComponent(registration.projectId)}`
+            + '/execution-profiles/resolve',
+          actor,
+          {
+            executor: preferences.executor,
+            modelAlias: preferences.modelAlias,
+            accessMode: preferences.accessMode,
+          },
+        )
+        : null;
       return requestProjectControlCommand(
         `/internal/project-control/v1/projects/${encodeURIComponent(registration.projectId)}`
           + '/work-orders/claims',
@@ -1153,9 +1227,36 @@ export function createTaskCenterGatewayService(
           clientRequestId: clientRequestId.trim(),
           planId: planId.trim(),
           nodeKey: nodeKey.trim(),
-          profileId: registration.profileId,
-          approvalMode: 'MANUAL',
+          profileId: profile?.profileId ?? registration.profileId,
+          approvalMode: preferences?.approvalMode ?? 'MANUAL',
         },
+      );
+    },
+
+    async updateApprovalMode(
+      localProjectId: string,
+      actor: string,
+      mode: 'MANUAL' | 'AUTO_SAFE' | 'AUTO_TRUSTED',
+      baseRevision: number,
+      clientRequestId: string,
+    ) {
+      const project = requireLocalProject(localProjectId);
+      const registration = await requireControlRegistration(project);
+      const path = `/internal/project-control/v1/projects/${encodeURIComponent(registration.projectId)}/approval-policy`;
+      const current = await requestControlJson<ControlApprovalPolicy>(path);
+      if (current.mode === mode && current.revision === baseRevision) return current;
+      return requestProjectControlCommand<ControlApprovalPolicy>(
+        path,
+        actor,
+        {
+          mode,
+          allowedDirectories: current.allowedDirectories,
+          trustedCommands: current.trustedCommands,
+          approvalTimeoutSeconds: current.approvalTimeoutSeconds,
+          baseRevision,
+          clientRequestId: clientRequestId.trim(),
+        },
+        'PUT',
       );
     },
 
@@ -1208,14 +1309,19 @@ export function createTaskCenterGatewayService(
       );
     },
 
-    async createPlannerProposal(localProjectId: string, actor: string, objective: string) {
+    async createPlannerProposal(
+      localProjectId: string,
+      actor: string,
+      objective: string,
+      purpose: 'NEW_TASK' | 'REPLAN' = 'REPLAN',
+    ) {
       const project = requireLocalProject(localProjectId);
       const registration = await requireControlRegistration(project);
       const basePath = `/internal/project-control/v1/projects/${encodeURIComponent(registration.projectId)}`;
       const context = await requestProjectControlCommand<PlannerContextPackage>(
         `${basePath}/contexts`, actor, { packageType: 'PLANNER' },
       );
-      const result = runProjectPlanner(context, objective);
+      const result = runProjectPlanner(context, objective, purpose);
       return requestProjectControlCommand(
         `${basePath}/plans/proposals`, actor, result.proposal,
       );
@@ -1261,6 +1367,7 @@ export function createTaskCenterGatewayService(
           unavailableReason: projectWasNotRegistered
             ? 'PROJECT_NOT_REGISTERED' as const
             : 'CONTROL_PLANE_UNAVAILABLE' as const,
+          capabilities: { independentTaskPlans: true },
           fetchedAt,
           staleAfterMs: STALE_AFTER_MS,
           project: { ...project, controlProjectId: null, profileId: null, profileName: null },
@@ -1305,6 +1412,7 @@ export function createTaskCenterGatewayService(
         return {
           availability: 'unavailable' as const,
           unavailableReason: 'TASK_DATA_UNAVAILABLE' as const,
+          capabilities: { independentTaskPlans: true },
           fetchedAt,
           staleAfterMs: STALE_AFTER_MS,
           project: {
@@ -1383,6 +1491,7 @@ export function createTaskCenterGatewayService(
       return {
         availability: warnings.length > 0 ? 'partial' as const : 'ready' as const,
         unavailableReason: null,
+        capabilities: { independentTaskPlans: true },
         fetchedAt,
         staleAfterMs: STALE_AFTER_MS,
         project: {
@@ -1481,7 +1590,7 @@ export function createTaskCenterGatewayService(
       const project = requireLocalProject(localProjectId);
       const { registration, task } = await requireOwnedTask(localProjectId, taskId, true);
 
-      const [attemptsResult, approvalsResult, artifactsResult, followUpsResult] = await Promise.allSettled([
+      const [attemptsResult, approvalsResult, artifactsResult, followUpsResult, eventsResult] = await Promise.allSettled([
         requestControlJson<ControlTaskAttempt[]>(
           `/internal/project-control/v1/projects/${encodeURIComponent(registration.projectId)}`
             + `/tasks/${encodeURIComponent(taskId)}/attempts`,
@@ -1489,6 +1598,10 @@ export function createTaskCenterGatewayService(
         requestControlJson<ControlApproval[]>(`/api/v1/tasks/${encodeURIComponent(taskId)}/approvals`),
         requestControlJson<ControlArtifact[]>(`/api/v1/tasks/${encodeURIComponent(taskId)}/artifacts`),
         requestControlJson<ControlFollowUp[]>(`/api/v1/tasks/${encodeURIComponent(taskId)}/follow-ups`),
+        requestControlJson<ControlTaskEvent[]>(
+          `/internal/project-control/v1/projects/${encodeURIComponent(registration.projectId)}`
+            + `/tasks/${encodeURIComponent(taskId)}/events?after=0&limit=200`,
+        ),
       ]);
       const warnings: DashboardWarning[] = [];
       for (const [source, result] of [
@@ -1496,6 +1609,7 @@ export function createTaskCenterGatewayService(
         ['待审批', approvalsResult],
         ['Artifact', artifactsResult],
         ['Follow-up', followUpsResult],
+        ['执行事件', eventsResult],
       ] as const) {
         if (result.status === 'rejected') {
           warnings.push({ code: 'TASK_DETAIL_PARTIAL', message: `${source}暂时无法读取。` });
@@ -1513,6 +1627,9 @@ export function createTaskCenterGatewayService(
         : [];
       const followUps = followUpsResult.status === 'fulfilled' && Array.isArray(followUpsResult.value)
         ? followUpsResult.value
+        : [];
+      const events = eventsResult.status === 'fulfilled' && Array.isArray(eventsResult.value)
+        ? eventsResult.value
         : [];
 
       return {
@@ -1585,6 +1702,19 @@ export function createTaskCenterGatewayService(
           metadata: artifact.metadata ?? {},
           createdAt: artifact.createdAt,
         })),
+        events: [...events]
+          .sort((left, right) => left.id - right.id)
+          .map((event) => ({
+            eventId: event.eventId,
+            cursor: event.id,
+            attemptId: event.attemptId,
+            runtimeRunId: event.runtimeRunId,
+            sequenceNo: event.sequenceNo,
+            eventType: event.eventType,
+            payload: event.payload ?? {},
+            occurredAt: event.occurredAt,
+            receivedAt: event.receivedAt,
+          })),
         followUps: sortNewest(followUps).map((followUp) => ({
           followUpId: followUp.id,
           parentAttemptId: followUp.parentAttemptId,

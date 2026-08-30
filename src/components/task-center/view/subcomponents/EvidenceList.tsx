@@ -6,6 +6,7 @@ import type {
   TaskCenterDetailArtifact,
   TaskCenterDetailFollowUp,
 } from '../../model/taskCenterModel';
+import { artifactTypeLabel } from '../taskCenterLabels';
 
 type EvidenceListProps = {
   approvals: TaskCenterDetailApproval[];
@@ -28,7 +29,7 @@ export function EvidenceList({
     return (
       <div className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
         <CircleDashed className="mx-auto mb-2 h-5 w-5" aria-hidden="true" />
-        当前服务端没有待审批、产物或跟进记录。
+        当前没有风险操作、执行产物或跟进记录。
       </div>
     );
   }
@@ -37,7 +38,7 @@ export function EvidenceList({
     <div className="space-y-4">
       {approvals.length > 0 && (
         <section className="space-y-2">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">待审批操作</div>
+          <div className="text-xs font-medium text-muted-foreground">风险操作确认</div>
           {approvals.map((approval) => (
             <div key={approval.approvalId} className="rounded-lg border border-amber-500/30 p-3">
               <div className="flex items-start justify-between gap-2">
@@ -47,7 +48,9 @@ export function EvidenceList({
                 </div>
                 <Badge variant="outline">{approval.riskLevel ?? approval.status}</Badge>
               </div>
-              <div className="mt-2 text-xs text-muted-foreground">执行记录：{approval.attemptId}</div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Agent 申请执行下列工具操作。请只在确认内容和风险后允许。
+              </p>
               {Object.keys(approval.toolInput).length > 0 && (
                 <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 text-[11px]">
                   {JSON.stringify(approval.toolInput, null, 2)}
@@ -64,7 +67,7 @@ export function EvidenceList({
                     {activeCommand === `approval:${approval.approvalId}`
                       ? <Loader2 className="animate-spin" aria-hidden="true" />
                       : <X aria-hidden="true" />}
-                    拒绝
+                    拒绝操作
                   </Button>
                   <Button
                     size="sm"
@@ -74,7 +77,7 @@ export function EvidenceList({
                     {activeCommand === `approval:${approval.approvalId}`
                       ? <Loader2 className="animate-spin" aria-hidden="true" />
                       : <Check aria-hidden="true" />}
-                    批准
+                    允许本次操作
                   </Button>
                 </div>
               )}
@@ -85,13 +88,13 @@ export function EvidenceList({
 
       {artifacts.length > 0 && (
         <section className="space-y-2">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">执行产物</div>
+          <div className="text-xs font-medium text-muted-foreground">执行产物</div>
           {artifacts.map((artifact) => (
             <div key={artifact.artifactId} className="rounded-lg border p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
                   <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  <span>{artifact.artifactType}</span>
+                  <span>{artifactTypeLabel(artifact.artifactType)}</span>
                 </div>
                 <Badge variant="secondary">{artifact.producer}</Badge>
               </div>
@@ -113,7 +116,7 @@ export function EvidenceList({
 
       {followUps.length > 0 && (
         <section className="space-y-2">
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">跟进历史</div>
+          <div className="text-xs font-medium text-muted-foreground">跟进历史</div>
           {followUps.map((followUp) => (
             <div key={followUp.followUpId} className="rounded-lg border p-3">
               <div className="flex items-start justify-between gap-2">

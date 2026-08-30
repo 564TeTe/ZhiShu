@@ -17,7 +17,7 @@ class ApprovalPolicyEvaluatorTest {
     void projectAndTaskConflictUsesTheStricterMode() {
         ProjectApprovalPolicyView projectPolicy = new ProjectApprovalPolicyView(
                 java.util.UUID.randomUUID(), project.toString(), ApprovalMode.AUTO_SAFE,
-                List.of("."), List.of(), 45, java.time.Instant.now());
+                List.of("."), List.of(), 45, 1, java.time.Instant.now());
         ApprovalPolicySnapshot manual = projectPolicy.resolve(ApprovalMode.MANUAL);
         ApprovalPolicySnapshot restricted = projectPolicy.resolve(ApprovalMode.AUTO_TRUSTED);
         assertEquals(ApprovalMode.MANUAL, manual.mode());
@@ -36,12 +36,14 @@ class ApprovalPolicyEvaluatorTest {
     }
 
     @Test
-    void commandPrefixDoesNotMatchAndTrustedModeUsesExactArgv() {
+    void trustedModePreservesExactRulesThenApprovesOtherProjectLocalOperations() {
         ApprovalPolicySnapshot policy = policy(ApprovalMode.AUTO_TRUSTED, List.of(List.of("acme", "verify")));
-        assertEquals(ApprovalPolicyEvaluation.Outcome.AUTO_APPROVE,
-                evaluator.evaluate(policy, "Bash", Map.of("argv", List.of("acme", "verify"))).outcome());
-        assertEquals(ApprovalPolicyEvaluation.Outcome.MANUAL,
-                evaluator.evaluate(policy, "Bash", Map.of("argv", List.of("acme", "verify", "--upload"))).outcome());
+        assertEquals("trusted-command",
+                evaluator.evaluate(policy, "Bash", Map.of("argv", List.of("acme", "verify"))).rule());
+        assertEquals("trusted-project-operation",
+                evaluator.evaluate(policy, "Bash", Map.of("argv", List.of("acme", "verify", "--extra"))).rule());
+        assertEquals("trusted-project-operation",
+                evaluator.evaluate(policy, "Write", Map.of("file_path", "src/Main.java")).rule());
     }
 
     @Test

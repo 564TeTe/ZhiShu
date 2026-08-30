@@ -6,6 +6,7 @@ import {
   MonitorPlay,
   MoreHorizontal,
   PanelsTopLeft,
+  Sparkles,
   Puzzle,
   Terminal,
   Workflow,
@@ -24,6 +25,7 @@ type MainContentTabSwitcherProps = {
   setActiveTab: Dispatch<SetStateAction<AppTab>>;
   shouldShowTasksTab: boolean;
   shouldShowTaskCenterTab: boolean;
+  shouldShowTaskCenter2Tab: boolean;
   shouldShowBrowserTab: boolean;
 };
 
@@ -93,6 +95,13 @@ const TASK_CENTER_TAB: BuiltInTab = {
   icon: PanelsTopLeft,
 };
 
+const TASK_CENTER_2_TAB: BuiltInTab = {
+  kind: 'builtin',
+  id: 'task-center-2',
+  labelKey: 'tabs.taskCenter2',
+  icon: Sparkles,
+};
+
 const AGENT_TASKS_TAB: BuiltInTab = {
   kind: 'builtin',
   id: 'agent-tasks',
@@ -105,6 +114,7 @@ export default function MainContentTabSwitcher({
   setActiveTab,
   shouldShowTasksTab,
   shouldShowTaskCenterTab,
+  shouldShowTaskCenter2Tab,
   shouldShowBrowserTab,
 }: MainContentTabSwitcherProps) {
   const { t } = useTranslation();
@@ -112,6 +122,7 @@ export default function MainContentTabSwitcher({
 
   const orderedBuiltInTabs: BuiltInTab[] = [
     CHAT_TAB,
+    ...(shouldShowTaskCenter2Tab ? [TASK_CENTER_2_TAB] : []),
     SHELL_TAB,
     ...(shouldShowTaskCenterTab ? [TASK_CENTER_TAB] : []),
     FILES_TAB,
@@ -131,7 +142,8 @@ export default function MainContentTabSwitcher({
       iconFile: plugin.icon,
     }));
 
-  const primaryTabs = orderedBuiltInTabs.slice(0, shouldShowTaskCenterTab ? 4 : 3);
+  const primaryTabCount = shouldShowTaskCenter2Tab || shouldShowTaskCenterTab ? 4 : 3;
+  const primaryTabs = orderedBuiltInTabs.slice(0, primaryTabCount);
   const overflowTabs: TabDefinition[] = [
     ...orderedBuiltInTabs.slice(primaryTabs.length),
     ...pluginTabs,

@@ -70,6 +70,7 @@ export type MainContentHeaderProps = {
   selectedSession: ProjectSession | null;
   shouldShowTasksTab: boolean;
   shouldShowTaskCenterTab: boolean;
+  shouldShowTaskCenter2Tab: boolean;
   shouldShowBrowserTab: boolean;
   isMobile: boolean;
   onMenuClick: () => void;

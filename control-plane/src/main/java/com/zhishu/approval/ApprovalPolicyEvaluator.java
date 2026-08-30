@@ -84,6 +84,10 @@ public class ApprovalPolicyEvaluator {
         if (policy.mode() == ApprovalMode.AUTO_TRUSTED && policy.trustedCommands().contains(command)) {
             return allow("trusted-command", "Command exactly matched the project trusted command allowlist");
         }
+        if (policy.mode() == ApprovalMode.AUTO_TRUSTED) {
+            return allow("trusted-project-operation",
+                    "Operation passed the project boundary and hard safety checks under trusted mode");
+        }
         return manual("no-auto-rule", "No automatic approval rule matched this operation");
     }
 

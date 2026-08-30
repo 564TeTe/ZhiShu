@@ -49,6 +49,20 @@ public class TaskEventStreamService {
         return emitter;
     }
 
+    /** Returns the same durable Runtime facts used by SSE, for bounded read projections. */
+    public List<StoredTaskEvent> history(UUID taskId, long afterEventId, int limit) {
+        if (tasks.findById(taskId).isEmpty()) {
+            throw new TaskNotFoundException(taskId);
+        }
+        if (afterEventId < 0) {
+            throw new IllegalArgumentException("after must be non-negative");
+        }
+        if (limit < 1 || limit > PAGE_SIZE) {
+            throw new IllegalArgumentException("limit must be between 1 and " + PAGE_SIZE);
+        }
+        return events.findAfter(taskId, afterEventId, limit);
+    }
+
     public void publishAvailable(UUID taskId) {
         List<Subscription> taskSubscriptions = subscriptions.get(taskId);
         if (taskSubscriptions == null) {

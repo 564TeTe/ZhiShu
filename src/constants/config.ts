@@ -14,6 +14,13 @@ export const IS_TASK_CENTER_ENABLED =
   import.meta.env.VITE_ZHISHU_TASK_CENTER_ENABLED !== 'false';
 
 /**
+ * Independent visibility switch for the redesigned workbench. Disabling it
+ * never hides or changes the existing Task Center.
+ */
+export const IS_TASK_CENTER_2_ENABLED =
+  import.meta.env.VITE_ZHISHU_TASK_CENTER_2_ENABLED !== 'false';
+
+/**
  * Controls the one-time default-tab migration for the new project control
  * surface. The tab remains available when this is false, so rollback does not
  * remove the new center or its server-side data.

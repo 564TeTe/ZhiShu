@@ -31,47 +31,44 @@ const PLANNER_PERMISSIONS = {
 } as const;
 
 /** Generates a typed, non-authoritative plan proposal without creating Tasks or publishing a Plan Version. */
-export function runProjectPlanner(context: PlannerContextPackage, objective: string) {
+export function runProjectPlanner(
+  context: PlannerContextPackage,
+  objective: string,
+  purpose: 'NEW_TASK' | 'REPLAN' = 'REPLAN',
+) {
   const normalizedObjective = objective.trim();
   if (!normalizedObjective) throw new Error('Planner objective is required.');
   if (context.packageType !== 'PLANNER' || context.version.contextPackageVersion !== '1.0') {
     throw new Error('Project Planner requires PlannerContextPackageV1.');
   }
-  const activeNodes = context.activePlan?.nodes ?? [];
-  const scopePrevious = activeNodes.find((node) => node.nodeKey === 'scope')?.nodeKey;
+  const basePlan = purpose === 'REPLAN' ? context.activePlan : null;
+  const activeNodes = basePlan?.nodes ?? [];
   const implementationPrevious = activeNodes.find((node) => node.nodeKey.startsWith('implement'))?.nodeKey;
   const verificationPrevious = activeNodes.find((node) => node.nodeKey.startsWith('verify'))?.nodeKey;
-  const nextVersion = (context.activePlan?.versionNumber ?? 0) + 1;
-  const implementationKey = context.activePlan ? `implement-v${nextVersion}` : 'implement';
-  const verificationKey = context.activePlan ? `verify-v${nextVersion}` : 'verify';
+  const nextVersion = (basePlan?.versionNumber ?? 0) + 1;
+  const implementationKey = basePlan ? `implement-v${nextVersion}` : 'implement';
+  const verificationKey = basePlan ? `verify-v${nextVersion}` : 'verify';
   return {
-    roleVersion: 'project-planner:v1' as const,
-    promptVersion: 'project-planner-prompt:v1' as const,
+    roleVersion: 'project-planner:v2' as const,
+    promptVersion: 'project-planner-prompt:v2' as const,
     permissions: PLANNER_PERMISSIONS,
     proposal: {
       schemaVersion: '1.0',
       name: normalizedObjective.slice(0, 80),
       objective: normalizedObjective,
-      creationReason: '由 project-planner:v1 基于 PlannerContextPackageV1 生成，等待用户批准。',
-      planId: context.activePlan?.planId ?? null,
+      creationReason: purpose === 'NEW_TASK'
+        ? '由 project-planner:v2 创建独立任务方案，等待用户批准；不会继承或覆盖当前任务方案。'
+        : '由 project-planner:v2 调整当前任务方案，等待用户批准；旧执行记录继续保留。',
+      planId: basePlan?.planId ?? null,
       baseStateRevision: context.version.stateRevision,
-      basePlanVersion: context.activePlan?.versionNumber ?? null,
+      basePlanVersion: basePlan?.versionNumber ?? null,
       contextPackageId: context.packageId,
       provider: 'zhishu-grounded',
       model: 'grounded-planner-v1',
       permissions: PLANNER_PERMISSIONS,
       nodes: [
         {
-          nodeKey: 'scope', title: '确认范围与约束',
-          objective: scopePrevious
-            ? activeNodes.find((node) => node.nodeKey === scopePrevious)?.objective ?? `确认“${normalizedObjective}”的范围、约束和依赖。`
-            : `确认“${normalizedObjective}”的范围、约束和依赖。`,
-          scope: [], acceptanceCriteria: ['范围、依赖和约束可由用户核对'], priority: 30,
-          requiredCapabilities: ['READ_FILE'], requiresHumanApproval: false, dependsOn: [],
-          ...(scopePrevious ? { relationType: 'INHERITED', previousNodeKey: scopePrevious } : {}),
-        },
-        {
-          nodeKey: implementationKey, title: '实施目标变更', objective: normalizedObjective,
+          nodeKey: implementationKey, title: purpose === 'NEW_TASK' ? '实施任务目标' : '实施目标变更', objective: normalizedObjective,
           scope: [], acceptanceCriteria: [
             '实现结果满足目标与已确认范围',
             '相关测试通过且系统证据可追溯',

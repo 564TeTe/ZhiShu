@@ -1,22 +1,19 @@
-import { GitBranch, GitMerge, ListChecks, PlayCircle, Plus, ShieldAlert, X } from 'lucide-react';
+import { ArrowRight, GitBranch, GitMerge, ListChecks, Loader2, PlayCircle, Plus, ShieldAlert, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '../../../../shared/view/ui';
 import {
   createPlannerProposal,
-  extractStateCandidates,
   claimWorkOrder,
   fetchPlanProposals,
   fetchPlans,
   fetchWorkOrders,
   publishPlanProposal,
   rejectPlanProposal,
-  verifyWorkOrder,
 } from '../../api/taskCenterApi';
 import type { PlanNodeView, PlanProposalView, ProjectPlanView, WorkOrderView } from '../../model/taskCenterModel';
 import { capabilityLabel, planNodeStateLabel, proposalChangeLabel } from '../taskCenterLabels';
 
-import { WorkOrderHistory } from './WorkOrderHistory';
 import { IntegrationGateHistory } from './IntegrationGateHistory';
 import { IntegrationGateControl } from './IntegrationGateControl';
 import { IntegrationExecutionControl } from './IntegrationExecutionControl';
@@ -65,11 +62,13 @@ export function PlanCenterPanel({
   mode = 'plan',
   projectId,
   onExecutionChanged,
+  onOpenResults,
   refreshToken = 0,
 }: {
   mode?: 'plan' | 'advanced';
   projectId: string;
   onExecutionChanged?: () => void;
+  onOpenResults?: () => void;
   refreshToken?: number;
 }) {
   const [plans, setPlans] = useState<ProjectPlanView[]>([]);
@@ -78,6 +77,8 @@ export function PlanCenterPanel({
   const [objective, setObjective] = useState('');
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [advancedSection, setAdvancedSection] = useState<AdvancedSection>('readiness');
+  const [advancedEnabled, setAdvancedEnabled] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const initializedProposalId = useRef<string | null>(null);
@@ -101,7 +102,9 @@ export function PlanCenterPanel({
   }, [projectId]);
 
   useEffect(() => {
-    void reload().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+    void reload()
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
+      .finally(() => setIsLoading(false));
   }, [reload, refreshToken]);
 
   useEffect(() => {
@@ -131,17 +134,33 @@ export function PlanCenterPanel({
           {mode === 'plan'
             ? <ListChecks className="h-4 w-4 text-primary" />
             : <GitMerge className="h-4 w-4 text-amber-600" />}
-          {mode === 'plan' ? '新建与执行' : '高级功能'}
+          {mode === 'plan' ? '新建任务' : '高级功能'}
         </CardTitle>
         <p className="text-xs text-muted-foreground">
           {mode === 'plan'
-            ? '描述你想完成的事情，知枢会先整理执行步骤。确认步骤后，再逐项开始执行。'
-            : '多 Agent 并行、隔离工作区和代码集成设置。普通任务不需要进入这里。'}
+            ? '描述目标，确认知枢整理的执行步骤，再启动 Agent。'
+            : '多 Agent 并行、隔离工作区、构建测试和代码集成。普通任务不需要进入。'}
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {mode === 'advanced' && plans.length > 0 && (
+        {mode === 'advanced' && !advancedEnabled && (
+          <div className="border border-amber-500/30 bg-amber-500/5 p-4 sm:p-5">
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold">仅在需要多 Agent 或代码集成时使用</h3>
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  这里包含并行调度提案、隔离工作区、构建测试、候选代码和最终应用。进入页面本身不会执行任何操作，每个高风险步骤仍会单独要求确认。
+                </p>
+                <Button variant="outline" className="mt-4" onClick={() => setAdvancedEnabled(true)}>
+                  进入高级功能<ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+        {mode === 'advanced' && advancedEnabled && plans.length > 0 && (
           <div>
             <div
               className="grid gap-1 rounded-md border bg-muted/30 p-1 sm:grid-cols-3"
@@ -168,7 +187,17 @@ export function PlanCenterPanel({
             </div>
           </div>
         )}
-        {mode === 'plan' && !pending && (
+        {mode === 'advanced' && advancedEnabled && isLoading && (
+          <div className="flex items-center justify-center gap-2 border border-dashed py-10 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />正在读取高级功能所需的计划…
+          </div>
+        )}
+        {mode === 'plan' && isLoading && (
+          <div className="flex items-center justify-center gap-2 border border-dashed py-10 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />正在读取任务步骤…
+          </div>
+        )}
+        {mode === 'plan' && !isLoading && !pending && (
           <form
             className="border border-border/70 bg-muted/10 p-4 sm:p-5"
             onSubmit={(event) => {
@@ -260,7 +289,7 @@ export function PlanCenterPanel({
           </div>
         )}
 
-        {plans.length === 0 && !pending && (
+        {!isLoading && plans.length === 0 && !pending && (mode === 'plan' || advancedEnabled) && (
           <div className="border border-dashed bg-muted/10 px-4 py-8 text-center text-sm text-muted-foreground">
             {mode === 'plan'
               ? '还没有已确认的任务步骤。请先在上方描述要完成的事情。'
@@ -268,18 +297,23 @@ export function PlanCenterPanel({
           </div>
         )}
 
-        {plans.map((plan) => (
-          <div key={plan.planId} className="rounded-md border p-4">
+        {(mode === 'plan' || advancedEnabled) && plans.map((plan) => (
+          <div key={plan.planId} className="border p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div className="text-xs font-semibold text-emerald-600">已确认的执行步骤</div>
                 <div className="mt-1 font-medium">{plan.name}</div>
                 <p className="mt-1 text-xs text-muted-foreground">{plan.objective}</p>
               </div>
-              <Badge variant="outline">版本 {plan.versionNumber}</Badge>
+              {mode === 'plan' && (
+                <span className="text-xs text-muted-foreground">{plan.nodes.length} 个执行步骤</span>
+              )}
             </div>
             <div className="mt-3">
-              {mode === 'plan' && plan.nodes.map((node, index) => (
+              {mode === 'plan' && plan.nodes.map((node, index) => {
+                const nodeWorkOrders = workOrders.filter((item) => item.planId === plan.planId && item.nodeKey === node.nodeKey);
+                const latestWorkOrder = nodeWorkOrders[nodeWorkOrders.length - 1];
+                return (
                 <div key={node.nodeKey} className="border-t py-4 first:border-t-0 first:pt-2 last:pb-1">
                   <div className="flex gap-3 text-sm">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
@@ -309,25 +343,37 @@ export function PlanCenterPanel({
                     {!node.executable && <Badge variant="destructive"><ShieldAlert className="mr-1 h-3 w-3" />能力不足</Badge>}
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">{node.objective}</p>
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                        {node.dependsOn.length > 0 && <span>依赖：{node.dependsOn.join('、')}</span>}
-                        <span>完成标准：{node.acceptanceCriteria.length} 条</span>
-                      </div>
                       {node.capabilityWarnings.map((warning) => (
                         <p key={warning} className="mt-1 text-[11px] text-destructive">{warning}</p>
                       ))}
-                      <WorkOrderHistory
-                        workOrders={workOrders.filter((item) => item.planId === plan.planId && item.nodeKey === node.nodeKey)}
-                        isWorking={isWorking}
-                        onVerify={(workOrderId, reportId, decision, reason) => act(() => verifyWorkOrder(
-                          projectId, workOrderId, reportId, decision, reason,
-                        ))}
-                        onExtractStateCandidates={(reportId) => act(() => extractStateCandidates(projectId, reportId))}
-                      />
+                      {latestWorkOrder && (
+                        <div className="mt-3 flex flex-col gap-2 border-l-2 border-primary/30 pl-3 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-xs text-muted-foreground">
+                            已启动执行 · {planNodeStateLabel(latestWorkOrder.status)}
+                          </p>
+                          {onOpenResults && (
+                            <Button variant="ghost" size="sm" onClick={onOpenResults}>
+                              查看执行与验收<ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                      <details className="group mt-3 border-t border-border/50 pt-2">
+                        <summary className="cursor-pointer list-none text-[11px] font-medium text-muted-foreground hover:text-foreground">
+                          查看完成标准与技术详情
+                        </summary>
+                        <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+                          {node.acceptanceCriteria.map((criterion) => <p key={criterion}>完成标准：{criterion}</p>)}
+                          {node.dependsOn.length > 0 && <p>依赖步骤：{node.dependsOn.join('、')}</p>}
+                          <p>所需能力：{node.requiredCapabilities.map(capabilityLabel).join('、') || '无'}</p>
+                          <p>方案版本：{plan.versionNumber}</p>
+                        </div>
+                      </details>
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
               {mode === 'advanced' && advancedSection === 'readiness' && (
                 <>
                   <WorkerCapabilityMatrix

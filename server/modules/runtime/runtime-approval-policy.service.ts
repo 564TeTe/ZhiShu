@@ -177,5 +177,12 @@ export function evaluateRuntimeApproval(
   if (policy.mode === 'AUTO_TRUSTED' && policy.trustedCommands.some(safe => exactMatch(safe, command))) {
     return result('AUTO_APPROVE', 'trusted-command', 'Command exactly matched the project trusted command allowlist');
   }
+  if (policy.mode === 'AUTO_TRUSTED') {
+    return result(
+      'AUTO_APPROVE',
+      'trusted-project-operation',
+      'Operation passed the project boundary and hard safety checks under trusted mode',
+    );
+  }
   return result('MANUAL', 'no-auto-rule', 'No automatic approval rule matched this operation');
 }

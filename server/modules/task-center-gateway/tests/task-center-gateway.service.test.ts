@@ -515,7 +515,7 @@ test('dashboard preserves core task data when one detail source fails', async ()
 function taskDetailFetch(
   requests: string[],
   projectId = 'control-project-1',
-  responses: Partial<Record<'attempts' | 'approvals' | 'artifacts' | 'follow-ups', unknown>> = {},
+  responses: Partial<Record<'attempts' | 'approvals' | 'artifacts' | 'follow-ups' | 'events', unknown>> = {},
 ): typeof globalThis.fetch {
   return (async (input: Parameters<typeof globalThis.fetch>[0]) => {
     const url = String(input);
@@ -552,6 +552,7 @@ function taskDetailFetch(
     for (const source of ['attempts', 'approvals', 'artifacts', 'follow-ups'] as const) {
       if (url.endsWith(`/${source}`)) return jsonResponse(responses[source] ?? []);
     }
+    if (url.includes('/events?')) return jsonResponse(responses.events ?? []);
     return jsonResponse({ message: 'unexpected request' }, 500);
   }) as typeof globalThis.fetch;
 }
@@ -595,8 +596,34 @@ test('task detail preserves a valid empty execution history', async () => {
   assert.deepEqual(detail.attempts, []);
   assert.deepEqual(detail.approvals, []);
   assert.deepEqual(detail.artifacts, []);
+  assert.deepEqual(detail.events, []);
   assert.deepEqual(detail.followUps, []);
-  assert.equal(requests.length, 6);
+  assert.equal(requests.length, 7);
+});
+
+test('task detail exposes ordered durable Runtime events for execution visibility', async () => {
+  const requests: string[] = [];
+  const service = taskDetailService(taskDetailFetch(requests, 'control-project-1', {
+    events: [
+      {
+        id: 9, eventId: 'event-9', taskId: 'task-1', attemptId: 'attempt-2',
+        runtimeRunId: 'run-2', sequenceNo: 2, eventType: 'COMMAND_COMPLETED',
+        payload: { toolName: 'Write', isError: false },
+        occurredAt: '2026-08-15T00:05:02.000Z', receivedAt: '2026-08-15T00:05:03.000Z',
+      },
+      {
+        id: 8, eventId: 'event-8', taskId: 'task-1', attemptId: 'attempt-2',
+        runtimeRunId: 'run-2', sequenceNo: 1, eventType: 'RUN_STARTED', payload: {},
+        occurredAt: '2026-08-15T00:05:01.000Z', receivedAt: '2026-08-15T00:05:01.500Z',
+      },
+    ],
+  }));
+
+  const detail = await service.getTaskDetail('local-project-1', 'task-1');
+
+  assert.deepEqual(detail.events.map((event) => event.eventType), ['RUN_STARTED', 'COMMAND_COMPLETED']);
+  assert.equal(detail.events[1]?.payload.toolName, 'Write');
+  assert.ok(requests.some((request) => request.includes('/events?after=0&limit=200')));
 });
 
 test('task detail degrades one failed source without discarding the task', async () => {
@@ -908,7 +935,7 @@ test('project state commands use the authenticated actor and stable Control Proj
   assert.deepEqual(calls[5]?.body, { clientRequestId: 'reject-request-1', reason: 'Not relevant' });
 });
 
-test('Planner creates a proposal from a versioned context without creating a Task', async () => {
+test('Planner creates an independent proposal from a versioned context without creating a Task', async () => {
   const calls: Array<{ url: string; method: string; actor: string | null; body: Record<string, unknown> | null }> = [];
   const service = createTaskCenterGatewayService({
     ...secureWorkspaceDependencies,
@@ -939,7 +966,11 @@ test('Planner creates a proposal from a versioned context without creating a Tas
             contextGeneratedAt: '2026-08-15T00:00:00.000Z', contextPackageVersion: '1.0',
           },
           project: { projectId: 'control-project-1', displayName: 'Demo' },
-          state: { goal: { content: 'Ship' }, stage: { content: 'Stage 5' }, blocker: null }, constraints: [],
+          state: { goal: { content: 'Ship' }, stage: { content: 'Stage 5' }, blocker: null },
+          activePlan: {
+            planId: 'existing-plan', versionNumber: 3, name: 'Existing', objective: 'Old task', nodes: [],
+          },
+          constraints: [],
         }, 201);
       }
       if (url.endsWith('/plans/proposals')) return jsonResponse({ proposalId: 'proposal-1', status: 'PENDING_APPROVAL' }, 201);
@@ -948,14 +979,50 @@ test('Planner creates a proposal from a versioned context without creating a Tas
     }) as typeof globalThis.fetch,
   });
 
-  await service.createPlannerProposal('local-project-1', 'user:7', '交付 Plan Center');
-  await service.publishPlanProposal('local-project-1', 'proposal-1', 'user:7', ['scope', 'implement', 'verify']);
+  await service.createPlannerProposal('local-project-1', 'user:7', '写一首诗', 'NEW_TASK');
+  await service.publishPlanProposal('local-project-1', 'proposal-1', 'user:7', ['implement', 'verify']);
 
   assert.equal(calls[0]?.body?.packageType, 'PLANNER');
   assert.equal(calls[1]?.body?.baseStateRevision, 5);
+  assert.equal(calls[1]?.body?.planId, null);
+  assert.equal(calls[1]?.body?.basePlanVersion, null);
+  assert.match(String(calls[1]?.body?.creationReason), /独立任务/);
   assert.equal(calls[1]?.body?.contextPackageId, 'planner-context-1');
   assert.equal(calls[1]?.actor, 'user:7');
   assert.ok(calls.every((call) => !call.url.includes('/tasks')));
+});
+
+test('Project Control command timeout is reported as a distinct gateway timeout', async () => {
+  const service = createTaskCenterGatewayService({
+    ...secureWorkspaceDependencies,
+    getControlPlaneBaseUrl: () => 'http://control.test',
+    getProjectById: () => ({ projectId: 'local-project-1', displayName: 'Demo', projectRef: 'D:\\workspace\\demo' }),
+    getRuntimeDeliveryHealth: () => healthyRuntime,
+    fetch: (async (input: Parameters<typeof globalThis.fetch>[0]) => {
+      const url = String(input);
+      if (url.includes('/workspaces/resolve?')) {
+        return jsonResponse({
+          schemaVersion: '1.0', resolution: 'MATCHED_BY_LOCAL_PROJECT_ID',
+          project: { projectId: 'control-project-1', identityVersion: 1 }, binding: { workspaceId: 'workspace-1' },
+          proposal: null, executionRegistration: {
+            projectId: 'control-project-1', profileId: 'profile-1',
+            projectRef: 'D:\\workspace\\demo', profileName: 'Default',
+          },
+        });
+      }
+      const timeout = new Error('The operation was aborted due to timeout');
+      timeout.name = 'TimeoutError';
+      throw timeout;
+    }) as typeof globalThis.fetch,
+  });
+
+  await assert.rejects(
+    () => service.createPlannerProposal('local-project-1', 'user:7', '交付新的任务工作台'),
+    (error: unknown) => error instanceof Error
+      && 'code' in error
+      && error.code === 'PROJECT_CONTROL_TIMEOUT'
+      && error.message === 'Project Control command timed out after 30 seconds.',
+  );
 });
 
 test('Work Order bridge forwards stable project/profile identity and records one Brain handoff', async () => {
@@ -1027,6 +1094,98 @@ test('Work Order bridge forwards stable project/profile identity and records one
   assert.equal(calls[2]?.actor, 'user:9');
   assert.equal(calls[2]?.body?.verificationId, 'verification-1');
   assert.equal(calls[2]?.body?.contextPackageId, 'brain-context-1');
+});
+
+test('Work Order bridge synchronizes the project approval mode and resolves the selected Agent profile before dispatch', async () => {
+  const calls: Array<{ path: string; method: string; actor: string | null; body: Record<string, unknown> | null }> = [];
+  const service = createTaskCenterGatewayService({
+    ...secureWorkspaceDependencies,
+    getControlPlaneBaseUrl: () => 'http://control.test',
+    getProjectById: () => ({
+      projectId: 'local-project-1', displayName: 'Demo', projectRef: 'D:\\workspace\\demo',
+    }),
+    getRuntimeDeliveryHealth: () => healthyRuntime,
+    fetch: (async (
+      input: Parameters<typeof globalThis.fetch>[0],
+      init?: Parameters<typeof globalThis.fetch>[1],
+    ) => {
+      const url = String(input);
+      if (url.includes('/workspaces/resolve?')) {
+        return jsonResponse({
+          schemaVersion: '1.0', resolution: 'MATCHED_BY_LOCAL_PROJECT_ID',
+          project: { projectId: 'control-project-1', identityVersion: 1 },
+          binding: { workspaceId: 'workspace-1' }, proposal: null,
+          executionRegistration: {
+            projectId: 'control-project-1', profileId: 'profile-default',
+            projectRef: 'D:\\workspace\\demo', profileName: 'Default',
+          },
+        });
+      }
+      const headers = new Headers(init?.headers);
+      calls.push({
+        path: new URL(url).pathname,
+        method: init?.method ?? 'GET',
+        actor: headers.get('X-Zhishu-Actor'),
+        body: init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null,
+      });
+      if (url.endsWith('/approval-policy') && (init?.method ?? 'GET') === 'GET') {
+        return jsonResponse({
+          projectId: 'control-project-1', projectRoot: 'D:\\workspace\\demo', mode: 'MANUAL',
+          allowedDirectories: ['.'], trustedCommands: [['acme', 'verify']],
+          approvalTimeoutSeconds: 45, revision: 7, updatedAt: '2026-08-24T00:00:00Z',
+        });
+      }
+      if (url.endsWith('/approval-policy') && init?.method === 'PUT') {
+        return jsonResponse({
+          projectId: 'control-project-1', projectRoot: 'D:\\workspace\\demo', mode: 'AUTO_TRUSTED',
+          allowedDirectories: ['.'], trustedCommands: [['acme', 'verify']],
+          approvalTimeoutSeconds: 45, revision: 8, updatedAt: '2026-08-24T00:00:01Z',
+        });
+      }
+      if (url.endsWith('/execution-profiles/resolve')) {
+        return jsonResponse({ profileId: 'profile-codex' }, 201);
+      }
+      if (url.endsWith('/work-orders/claims')) {
+        return jsonResponse({ workOrderId: 'work-order-1', taskId: 'task-1' }, 201);
+      }
+      return jsonResponse({ message: 'unexpected request' }, 500);
+    }) as typeof globalThis.fetch,
+  });
+
+  await service.claimWorkOrder(
+    'local-project-1', 'user:12', 'plan-1', 'node-1', 'claim-2',
+    { executor: 'codex', modelAlias: 'gpt-5-codex', accessMode: 'FULL', approvalMode: 'AUTO_TRUSTED' },
+  );
+
+  assert.deepEqual(calls, [
+    {
+      path: '/internal/project-control/v1/projects/control-project-1/approval-policy',
+      method: 'GET', actor: null, body: null,
+    },
+    {
+      path: '/internal/project-control/v1/projects/control-project-1/approval-policy',
+      method: 'PUT', actor: 'user:12',
+      body: {
+        mode: 'AUTO_TRUSTED', allowedDirectories: ['.'], trustedCommands: [['acme', 'verify']],
+        approvalTimeoutSeconds: 45, baseRevision: 7, clientRequestId: 'claim-2',
+      },
+    },
+    {
+      path: '/internal/project-control/v1/projects/control-project-1/execution-profiles/resolve',
+      method: 'POST',
+      actor: 'user:12',
+      body: { executor: 'codex', modelAlias: 'gpt-5-codex', accessMode: 'FULL' },
+    },
+    {
+      path: '/internal/project-control/v1/projects/control-project-1/work-orders/claims',
+      method: 'POST',
+      actor: 'user:12',
+      body: {
+        clientRequestId: 'claim-2', planId: 'plan-1', nodeKey: 'node-1',
+        profileId: 'profile-codex', approvalMode: 'AUTO_TRUSTED',
+      },
+    },
+  ]);
 });
 
 test('Parallel Schedule commands stay inside the resolved Control Project boundary', async () => {
