@@ -11,7 +11,7 @@
   },
   "github": {
     "release": true,
-    "releaseName": "CloudCLI UI v${version}"
+    "releaseName": "知枢 v${version}"
   },
   "hooks": {
     "before:init": ["npm run build"]
@@ -19,7 +19,7 @@
   "plugins": {
     "@release-it/conventional-changelog": {
       "infile": "CHANGELOG.md",
-      "header": "# Changelog\n\nAll notable changes to CloudCLI UI will be documented in this file.\n",
+      "header": "# 知枢更新记录\n\n上游历史见 [上游更新日志](docs/archive/upstream-changelog.md)。\n",
       "preset": {
         "name": "conventionalcommits",
         "types": [

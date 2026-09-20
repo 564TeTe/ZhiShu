@@ -1,41 +1,32 @@
 ---
-name: Bug report
-about: Create a report to help us improve
-title: ''
-labels: ''
-assignees: ''
-type: Bug
-
+name: 问题反馈
+about: 报告知枢安装、界面或任务执行中的问题
+title: "[Bug] "
+labels: ""
+assignees: ""
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+## 问题描述
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+发生了什么？预期是什么？
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+## 复现步骤
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+1.
+2.
+3.
 
-**Error message**
-If applicable, add the error message you see to help explain your problem.
+## 使用环境
 
-**Desktop (please complete the following information):**
- - OS: [e.g. iOS]
- - Browser [e.g. chrome, safari]
- - Version [e.g. 22]
+- 系统与版本：
+- 浏览器与版本：
+- 知枢提交 / 分支：
+- Node.js / Java / Maven 版本：
+- 启动方式：一键启动 / 开发模式 / 其他
+- 相关 Agent：Claude Code / Codex / OpenCode / 不涉及
 
-**Smartphone (please complete the following information):**
- - Device: [e.g. iPhone6]
- - OS: [e.g. iOS8.1]
- - Browser [e.g. stock browser, safari]
+## 日志或截图
 
-**Additional context**
-Add any other context about the problem here.
+请附上与问题相关的错误片段。任务问题可附脱敏后的任务状态、工具名称或错误码。
+
+<!-- 请移除 API Key、令牌、个人路径和私人项目内容，不要上传 .env 或数据库原文件。 -->

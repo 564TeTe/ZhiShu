@@ -1,19 +1,19 @@
 ---
-name: Feature request
-about: Suggest an idea for this project
-title: "[Feature]"
-labels: ''
-assignees: ''
-type: Feature
-
+name: 功能建议
+about: 描述你希望知枢改善的使用场景
+title: "[Feature] "
+labels: ""
+assignees: ""
 ---
 
-**Is your feature request related to a problem? Please describe.**
-A clear and concise description of what the problem is. Ex. I'm always frustrated when [...]
+## 使用场景
 
-**Describe the solution you'd like**
-A clear and concise description of what you want to happen.
+你在完成什么任务？目前遇到了什么困难？
 
+## 期望的改进
 
-**Additional context**
-Add any other context or screenshots about the feature request here.
+希望操作或结果如何变化？可以附上示例或草图。
+
+## 替代办法
+
+目前如何处理这个问题？有什么限制？

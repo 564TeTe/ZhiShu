@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" role="img" aria-labelledby="title desc">
+  <title id="title">知枢 ZhiShu</title>
+  <desc id="desc">把目标变成可验收的研发任务：描述目标、确认步骤、执行与审批、证据验收。</desc>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#dfd9ce" stroke-width=".65"/></pattern>
+  </defs>
+  <rect width="1280" height="340" rx="18" fill="#f7f4ec"/>
+  <rect x="772" width="508" height="340" rx="18" fill="url(#grid)"/>
+  <path d="M64 60h28" stroke="#e16a35" stroke-width="5"/>
+  <g font-family="Segoe UI, Microsoft YaHei, PingFang SC, sans-serif">
+    <text x="105" y="66" font-size="16" letter-spacing="3" fill="#68655f">ZHISHU / LOCAL AI WORKSPACE</text>
+    <text x="60" y="153" font-size="68" font-weight="700" fill="#292c2a">知枢<tspan dx="22" font-size="38" font-weight="400" fill="#777970">ZhiShu</tspan></text>
+    <text x="64" y="206" font-size="29" font-weight="600" fill="#292c2a">把目标变成可验收的研发任务</text>
+    <text x="65" y="252" font-size="17" fill="#75736b">项目上下文 · Agent 编排 · 人工审批 · 执行证据</text>
+    <rect x="871" y="69" width="320" height="58" rx="12" fill="#fffdf7" stroke="#d9d5c9"/>
+    <circle cx="902" cy="98" r="14" fill="#e8eadf"/>
+    <text x="897" y="104" font-size="16" fill="#546044">1</text>
+    <text x="930" y="104" font-size="19" fill="#393e34">描述目标 / 确认步骤</text>
+    <path d="M903 127v23" stroke="#b9b6aa" stroke-width="2"/>
+    <rect x="871" y="151" width="320" height="58" rx="12" fill="#e16a35"/>
+    <circle cx="902" cy="180" r="14" fill="#fff" fill-opacity=".2"/>
+    <text x="897" y="186" font-size="16" fill="#fff">2</text>
+    <text x="930" y="186" font-size="19" fill="#fff">Agent 执行 / 按需审批</text>
+    <path d="M903 209v23" stroke="#b9b6aa" stroke-width="2"/>
+    <rect x="871" y="233" width="320" height="58" rx="12" fill="#fffdf7" stroke="#d9d5c9"/>
+    <circle cx="902" cy="262" r="14" fill="#e8eadf"/>
+    <path d="m896 262 4 4 8-8" fill="none" stroke="#546044" stroke-width="2"/>
+    <text x="930" y="268" font-size="19" fill="#393e34">查看证据 / 验收与跟进</text>
+  </g>
+</svg>
