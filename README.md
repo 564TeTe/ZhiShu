@@ -1,22 +1,19 @@
-<picture>
-  <source media="(max-width: 600px)" srcset="docs/assets/task-architecture-mobile.svg" />
-  <img src="docs/assets/task-architecture.svg" alt="知枢，本地 AI 研发工作台。React 工作台经 Node BFF 连接 Spring Boot 控制面，Node.js 运行时执行任务。PostgreSQL 存任务状态，SQLite 保存待上报事件。" width="100%" />
-</picture>
+<h1 align="center"><img src="public/logo-zhishu.svg" width="36" height="36" alt="" align="absmiddle"> 知枢 ZhiShu</h1>
 
-**知枢把 AI 编程接入本地开发流程。** 你在工作台确认计划，Agent 在项目目录里执行。哪些工具调用需要审批、改了哪些文件、测试有没有通过，都能沿着同一项任务查到。
-
-**[技术栈](#技术栈)　·　[工程设计](#工程设计)　·　[工作台界面](#任务中心)　·　[真实运行记录](docs/demo-evidence.md)　·　[本地运行](#本地运行)**
+<p align="center"><strong>本地 AI 研发工作台</strong></p>
+<p align="center">在同一个项目里确认计划、审批 Agent 的工具调用，<br>用代码变更和测试报告验收每一次修改。</p>
+<p align="center"><a href="#任务中心">看工作台</a> &nbsp;·&nbsp; <a href="docs/demo-evidence.md">看一次真实修复</a> &nbsp;·&nbsp; <a href="#工程设计">读工程设计</a> &nbsp;·&nbsp; <a href="#本地运行">本地运行</a></p>
 
 ## 技术栈
 
-**工作台**　`React 18`　`TypeScript`　`Vite 7`<br>
-任务中心把计划、授权策略和执行历史放在同一视图。前端通过 Node / Express 网关一次读取任务、待审批项和产物。[React 任务中心](src/components/task-center-2/view/TaskCenter2.tsx) · [网关聚合逻辑](server/modules/task-center-gateway/task-center-gateway.service.ts)
+**工作台**　React 18 · TypeScript · Vite 7<br>
+开发者在同一视图查看计划、审批请求和执行历史。Node / Express 网关汇总任务数据。[任务中心](src/components/task-center-2/view/TaskCenter2.tsx) · [网关实现](server/modules/task-center-gateway/task-center-gateway.service.ts)
 
-**控制面**　`Java 21`　`Spring Boot 3.5`　`PostgreSQL 16`<br>
-控制面管理任务状态和审批记录，通过 HTTP 向执行器下发启动、取消和审批决定。每次重试都有独立的执行记录。[任务编排](control-plane/src/main/java/com/zhishu/task/TaskOrchestrator.java) · [运行时客户端](control-plane/src/main/java/com/zhishu/runtime/HttpRuntimeClient.java)
+**控制面**　Java 21 · Spring Boot 3.5 · PostgreSQL 16<br>
+Spring 管理任务状态与审批记录，通过 HTTP 下发执行指令。每次重试都保留独立记录。[任务编排](control-plane/src/main/java/com/zhishu/task/TaskOrchestrator.java) · [运行协议](docs/runtime-protocol.md)
 
-**执行面**　`Node.js 22`　`SQLite`<br>
-运行时连接本机 Agent 和项目工作区。执行事件先写入 SQLite 待发送队列，再回传给控制面。网络中断时，尚未送达的事件留在本机等待重试。[Node 运行时](server/modules/runtime/runtime.service.ts) · [SQLite 事件队列](server/modules/database/repositories/runtime-event-outbox.ts)
+**执行面**　Node.js 22 · SQLite<br>
+Node 在本地项目中运行 Agent。执行事件先写入 SQLite 队列，连接恢复后继续上报。[运行时](server/modules/runtime/runtime.service.ts) · [事件队列](server/modules/database/repositories/runtime-event-outbox.ts)
 
 ## 一次折扣修复，怎样算完成？
 
