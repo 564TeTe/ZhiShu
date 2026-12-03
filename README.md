@@ -1,11 +1,22 @@
 <picture>
   <source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.svg" />
-  <img src="docs/assets/hero.svg" alt="知枢，本地 AI 研发工作台。固定折扣修复演示中，通过的测试从 1 项增至全部 3 项。" width="100%" />
+  <img src="docs/assets/hero.svg" alt="知枢，本地 AI 研发工作台。React 工作台经 Node BFF 连接 Spring Boot 控制面，Node.js 运行时执行任务。PostgreSQL 存任务状态，SQLite 保存待上报事件。" width="100%" />
 </picture>
 
-让 AI 在你的代码仓库里完成一次可以验收的修改。你先确认计划，按项目策略决定是否放行工具调用，最后对照文件变更和测试报告判断能否交付。需要返工时，每次尝试的记录都可以回看。
+**知枢把 AI 编程接入本地开发流程。** 你在工作台确认计划，Agent 在项目目录里执行。哪些工具调用需要审批、改了哪些文件、测试有没有通过，都能沿着同一项任务查到。
 
-**[看一次真实修复](docs/demo-evidence.md)　·　[查看工作台](#任务中心)　·　[阅读工程实现](#工程设计)　·　[本地运行](#本地运行)**
+**[技术栈](#技术栈)　·　[工程设计](#工程设计)　·　[工作台界面](#任务中心)　·　[真实运行记录](docs/demo-evidence.md)　·　[本地运行](#本地运行)**
+
+## 技术栈
+
+**工作台**　`React 18`　`TypeScript`　`Vite 7`<br>
+任务中心把计划、授权策略和执行历史放在同一视图。前端通过 Node / Express 网关一次读取任务、待审批项和产物。[React 任务中心](src/components/task-center-2/view/TaskCenter2.tsx) · [网关聚合逻辑](server/modules/task-center-gateway/task-center-gateway.service.ts)
+
+**控制面**　`Java 21`　`Spring Boot 3.5`　`PostgreSQL 16`<br>
+控制面管理任务状态和审批记录，通过 HTTP 向执行器下发启动、取消和审批决定。每次重试都有独立的执行记录。[任务编排](control-plane/src/main/java/com/zhishu/task/TaskOrchestrator.java) · [运行时客户端](control-plane/src/main/java/com/zhishu/runtime/HttpRuntimeClient.java)
+
+**执行面**　`Node.js 22`　`SQLite`<br>
+运行时连接本机 Agent 和项目工作区。执行事件先写入 SQLite 待发送队列，再回传给控制面。网络中断时，尚未送达的事件留在本机等待重试。[Node 运行时](server/modules/runtime/runtime.service.ts) · [SQLite 事件队列](server/modules/database/repositories/runtime-event-outbox.ts)
 
 ## 一次折扣修复，怎样算完成？
 
@@ -31,9 +42,7 @@
 
 **谁决定一次工具调用能否执行？** Node 按工具和项目策略评估请求，需要确认时挂起调用。控制面记录审批决定，再将结果送回运行时。[运行时策略](server/modules/runtime/runtime-approval-policy.service.ts) · [审批服务](control-plane/src/main/java/com/zhishu/approval/ApprovalService.java)
 
-**执行中途断线，怎样找回记录？** Node 先把事件写入 SQLite Outbox，上报失败时退避重试。控制面去重入库，客户端重连后按 SSE 游标补读历史。[事件上报](server/modules/runtime/runtime-event-reporter.service.ts) · [接收去重](control-plane/src/main/java/com/zhishu/event/RuntimeEventIngestionService.java) · [游标回放](control-plane/src/main/java/com/zhishu/event/TaskEventStreamService.java)
-
-React 18 / TypeScript · Node.js 22 · Java 21 / Spring Boot · PostgreSQL / SQLite
+**执行中途断线，怎样找回记录？** Node 对未送达的事件退避重试，Spring 按事件标识去重入库。订阅任务事件流的客户端可以带上 `Last-Event-ID` 重连，补读遗漏的历史。[事件上报](server/modules/runtime/runtime-event-reporter.service.ts) · [接收去重](control-plane/src/main/java/com/zhishu/event/RuntimeEventIngestionService.java) · [SSE 回放](control-plane/src/main/java/com/zhishu/event/TaskEventStreamService.java)
 
 <details>
 <summary>查看任务、审批与执行事件的数据流</summary>

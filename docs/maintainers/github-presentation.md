@@ -6,12 +6,12 @@
 
 仓库首页右侧 **About → Edit** 使用以下简介。
 
-> 知枢 · 本地 AI 研发工作台。把需求拆成任务，在 Agent 修改代码时按策略审批，用文件变更和测试报告验收每次交付。
+> 知枢 · 本地 AI 研发工作台。React / TypeScript 工作台、Java 21 / Spring Boot 控制面与 Node.js 执行器协作，通过 PostgreSQL 和 SQLite 记录任务、审批与执行事件。
 
 仓库主题
 
 ```text
-ai-agent claude-code developer-tools self-hosted spring-boot typescript workflow-orchestration
+ai-agent claude-code developer-tools nodejs postgresql react self-hosted spring-boot sqlite typescript workflow-orchestration
 ```
 
 Website 仅填写实际可访问的项目站点；尚无独立网站时留空。没有使用的 Packages、Deployments 等侧栏条目可以在 About 编辑界面中取消展示，实际存在的 Releases 保留。
@@ -22,7 +22,7 @@ Website 仅填写实际可访问的项目站点；尚无独立网站时留空。
 
 | 文件 | 用途 |
 | --- | --- |
-| [hero.svg](../assets/hero.svg) | README 桌面封面，展示产品和固定演示的测试结果 |
+| [hero.svg](../assets/hero.svg) | README 桌面封面，展示任务工作台、控制面、执行面与数据存储 |
 | [hero-mobile.svg](../assets/hero-mobile.svg) | 宽度 600 px 及以下的窄屏封面 |
 | [task-center.png](../assets/task-center.png) | 当前任务中心组件的界面截图，使用示例项目与数据 |
 | [social-preview.png](../assets/social-preview.png) | 仓库分享卡片，1280 × 640 |
