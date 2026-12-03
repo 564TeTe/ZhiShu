@@ -4,14 +4,14 @@
 
 ## 仓库简介
 
-仓库首页右侧 **About → Edit** 推荐使用：
+仓库首页右侧 **About → Edit** 使用以下简介。
 
-> 知枢 · 本地 AI 研发协作工作台｜任务规划、Agent 执行、人工审批与证据验收。
+> 知枢 · 本地 AI 研发工作台。把需求拆成任务，在 Agent 修改代码时按策略审批，用文件变更和测试报告验收每次交付。
 
-Topics：
+仓库主题
 
 ```text
-ai coding-agent developer-tools workflow automation self-hosted claude-code codex react typescript spring-boot
+ai-agent claude-code developer-tools self-hosted spring-boot typescript workflow-orchestration
 ```
 
 Website 仅填写实际可访问的项目站点；尚无独立网站时留空。没有使用的 Packages、Deployments 等侧栏条目可以在 About 编辑界面中取消展示，实际存在的 Releases 保留。
@@ -22,7 +22,8 @@ Website 仅填写实际可访问的项目站点；尚无独立网站时留空。
 
 | 文件 | 用途 |
 | --- | --- |
-| [hero.svg](../assets/hero.svg) | README 顶部横幅，文字和路径可直接编辑 |
+| [hero.svg](../assets/hero.svg) | README 桌面封面，展示产品和固定演示的测试结果 |
+| [hero-mobile.svg](../assets/hero-mobile.svg) | 宽度 600 px 及以下的窄屏封面 |
 | [task-center.png](../assets/task-center.png) | 当前任务中心组件的界面截图，使用示例项目与数据 |
 | [social-preview.png](../assets/social-preview.png) | 仓库分享卡片，1280 × 640 |
 
