@@ -22,8 +22,8 @@ Website 仅填写实际可访问的项目站点；尚无独立网站时留空。
 
 | 文件 | 用途 |
 | --- | --- |
-| [hero.svg](../assets/hero.svg) | README 桌面封面，展示任务工作台、控制面、执行面与数据存储 |
-| [hero-mobile.svg](../assets/hero-mobile.svg) | 宽度 600 px 及以下的窄屏封面 |
+| [task-architecture.svg](../assets/task-architecture.svg) | README 桌面封面，展示任务工作台、控制面、执行面与数据存储 |
+| [task-architecture-mobile.svg](../assets/task-architecture-mobile.svg) | 宽度 600 px 及以下的窄屏封面 |
 | [task-center.png](../assets/task-center.png) | 当前任务中心组件的界面截图，使用示例项目与数据 |
 | [social-preview.png](../assets/social-preview.png) | 仓库分享卡片，1280 × 640 |
 

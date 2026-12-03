@@ -1,6 +1,6 @@
 <picture>
-  <source media="(max-width: 600px)" srcset="docs/assets/hero-mobile.svg" />
-  <img src="docs/assets/hero.svg" alt="知枢，本地 AI 研发工作台。React 工作台经 Node BFF 连接 Spring Boot 控制面，Node.js 运行时执行任务。PostgreSQL 存任务状态，SQLite 保存待上报事件。" width="100%" />
+  <source media="(max-width: 600px)" srcset="docs/assets/task-architecture-mobile.svg" />
+  <img src="docs/assets/task-architecture.svg" alt="知枢，本地 AI 研发工作台。React 工作台经 Node BFF 连接 Spring Boot 控制面，Node.js 运行时执行任务。PostgreSQL 存任务状态，SQLite 保存待上报事件。" width="100%" />
 </picture>
 
 **知枢把 AI 编程接入本地开发流程。** 你在工作台确认计划，Agent 在项目目录里执行。哪些工具调用需要审批、改了哪些文件、测试有没有通过，都能沿着同一项任务查到。
