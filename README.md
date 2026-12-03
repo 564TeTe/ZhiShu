@@ -11,11 +11,9 @@
 
 示例项目要求折扣率介于 0 和 50% 之间，超出范围时取最近的边界值。原函数直接相乘，导致一笔 200 元的订单在输入 80% 时，算出了 160 元折扣。正确结果是 100 元。[折扣函数](demo-repository/src/pricing.mjs) · [三个测试用例](demo-repository/test/pricing.test.mjs)
 
-| 任务 | 这次运行留下了什么 |
-| --- | --- |
-| 定位缺陷 | Claude 只读检查代码与用例，记录负数和超额两个失败场景。 |
-| 修改代码 | 写入策略要求先审批 `Edit`。获准后，Agent 修改折扣函数并留下文件变更记录。 |
-| 验证并交付 | 执行测试的 `Bash` 请求经过审批。Agent 交付测试报告和摘要后，验收脚本在修复后的工作区独立再跑一次测试。 |
+1. **定位缺陷。** Claude 只读检查代码与用例，记录负数和超额两个失败场景。
+2. **审批修改。** `Edit` 请求获准后，Agent 修改折扣函数并留下文件变更记录。
+3. **独立复测。** 运行测试的 `Bash` 请求经过审批。Agent 交付报告后，验收脚本在修复后的工作区再跑一次测试。
 
 **修复前通过 1/3，独立复测通过 3/3。** 2026 年 8 月 12 日的两轮演示分别使用全新的示例仓库，均得到这一结果。两轮均调用真实 Claude，演示脚本自动批准预设任务的写入和测试请求。[逐轮验收记录](docs/demo-evidence.md) · [复现这次演示](docs/demo-runbook.md)
 
@@ -29,11 +27,11 @@
 
 知枢在 CloudCLI / Claude Code UI 的对话、终端、文件和 Git 工作区基础上，扩展了任务编排、项目大脑、审批和证据验收。普通对话由 Node 直接连接 Agent。正式任务由 Spring Boot 控制面管理状态，Node Runtime 在本地工作区执行。[上游项目](https://github.com/siteboon/claudecodeui) · [系统架构](docs/architecture.md)
 
-| 设计问题 | 实现与源码 |
-| --- | --- |
-| 重试后怎样保留上次现场？ | 每次重试创建新的 Attempt，旧事件和产物仍归属原来的执行记录。[重试流程](control-plane/src/main/java/com/zhishu/task/TaskControlService.java) · [创建执行记录](control-plane/src/main/java/com/zhishu/task/TaskOrchestrator.java) |
-| 谁决定一次工具调用能否执行？ | Node 按工具和项目策略评估请求，需要确认时挂起调用。控制面记录审批决定，再将结果送回运行时。[运行时策略](server/modules/runtime/runtime-approval-policy.service.ts) · [审批服务](control-plane/src/main/java/com/zhishu/approval/ApprovalService.java) |
-| 执行中途断线，怎样找回记录？ | Node 先把事件写入 SQLite Outbox，上报失败时退避重试。控制面去重入库，客户端重连后按 SSE 游标补读历史。[事件上报](server/modules/runtime/runtime-event-reporter.service.ts) · [接收去重](control-plane/src/main/java/com/zhishu/event/RuntimeEventIngestionService.java) · [游标回放](control-plane/src/main/java/com/zhishu/event/TaskEventStreamService.java) |
+**重试后怎样保留上次现场？** 每次重试创建新的 Attempt，旧事件和产物仍归属原来的执行记录。[重试流程](control-plane/src/main/java/com/zhishu/task/TaskControlService.java) · [创建执行记录](control-plane/src/main/java/com/zhishu/task/TaskOrchestrator.java)
+
+**谁决定一次工具调用能否执行？** Node 按工具和项目策略评估请求，需要确认时挂起调用。控制面记录审批决定，再将结果送回运行时。[运行时策略](server/modules/runtime/runtime-approval-policy.service.ts) · [审批服务](control-plane/src/main/java/com/zhishu/approval/ApprovalService.java)
+
+**执行中途断线，怎样找回记录？** Node 先把事件写入 SQLite Outbox，上报失败时退避重试。控制面去重入库，客户端重连后按 SSE 游标补读历史。[事件上报](server/modules/runtime/runtime-event-reporter.service.ts) · [接收去重](control-plane/src/main/java/com/zhishu/event/RuntimeEventIngestionService.java) · [游标回放](control-plane/src/main/java/com/zhishu/event/TaskEventStreamService.java)
 
 React 18 / TypeScript · Node.js 22 · Java 21 / Spring Boot · PostgreSQL / SQLite
 
@@ -65,14 +63,13 @@ cd ZhiShu
 npm ci
 ```
 
-首次运行时复制配置文件，按其中注释填写本机配置，再启动服务。
+首次运行时将 `.env.example` 复制为 `.env`，按其中注释填写本机配置。Windows、macOS 和 Linux 均可用以下命令启动。
 
-| 平台 | 首次复制配置 | 启动 | 停止 |
-| --- | --- | --- | --- |
-| Windows PowerShell | `Copy-Item .env.example .env` | `.\start.bat` | `.\stop.bat` |
-| macOS / Linux | `cp .env.example .env` | `bash start.sh` | `bash stop.sh` |
+```sh
+npm run zhishu:start
+```
 
-启动后打开 [本地工作台](http://127.0.0.1:3001)。[上手与排障](docs/getting-started.md) · [演示手册](docs/demo-runbook.md)
+启动后打开 [本地工作台](http://127.0.0.1:3001)，结束时运行 `npm run zhishu:stop`。Windows 也可以直接双击 `start.bat` 和 `stop.bat`。[上手与排障](docs/getting-started.md) · [演示手册](docs/demo-runbook.md)
 
 <details>
 <summary>开发者验证命令</summary>
